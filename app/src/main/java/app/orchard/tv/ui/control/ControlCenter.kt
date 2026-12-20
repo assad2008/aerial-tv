@@ -82,6 +82,9 @@ import app.orchard.tv.system.LaunchFallback
 import app.orchard.tv.system.NetKind
 import app.orchard.tv.system.SourceKind
 import app.orchard.tv.system.Sounds
+import androidx.compose.ui.text.font.FontWeight
+import app.orchard.tv.PhoneSource
+import app.orchard.tv.system.DeviceInfoRepository
 import app.orchard.tv.system.OutputDevice
 import app.orchard.tv.system.SystemProbe
 import app.orchard.tv.ui.components.Pressable
@@ -140,17 +143,20 @@ fun ControlCenter(
         exit = fadeOut(tween(180, easing = Motion.EaseOut)),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // A tap outside the panel closes Control Center.
-        Box(Modifier.fillMaxSize().dismissOnTap(onClose).background(Color.Black.copy(alpha = 0.28f)))
+        // A tap outside the panel closes Control Center. The darkening comes from Home's
+        // PanelBackdrop veil; only a little extra here, so the desktop never goes black from two
+        // stacked shades.
+        Box(Modifier.fillMaxSize().dismissOnTap(onClose).background(Color.Black.copy(alpha = 0.08f)))
     }
 
-    Box(Modifier.fillMaxSize().padding(top = 24.dp, end = 32.dp), contentAlignment = Alignment.TopEnd) {
+    Box(Modifier.fillMaxSize().padding(top = 28.dp, end = 32.dp), contentAlignment = Alignment.TopEnd) {
         // The first opening composed the panel and then, frame after frame, gave the GPU its
         // pictures, glyphs and shaders for the first time: 55-95 ms a frame for the whole drop-in,
         // against about 26 ms on the second opening (Xiaomi MiTV-MFTR0, release build). Drawn once
-        // at 1% while Home is idle, without focus, the first opening is like the second.
+        // at 1% while Home is idle, without focus, the first opening is like the second. The warm
+        // copy uses the same width, padding and row heights as the real panel.
         if (warm && !visible) {
-            Column(Modifier.graphicsLayer { alpha = 0.01f }.width(300.dp).liquidGlass(24.dp).padding(16.dp)) {
+            Column(Modifier.graphicsLayer { alpha = 0.01f }.width(340.dp).liquidGlass(24.dp).padding(18.dp)) {
                 MainPage(vm, now, takeFocus = false, poll = false, onOpen = onOpen)
             }
         }
@@ -162,9 +168,10 @@ fun ControlCenter(
         ) {
             Column(
                 Modifier
-                    .width(300.dp)
+                    .width(340.dp)
                     .consumeTaps()
-                    .liquidGlass(24.dp, seeThroughFilm = onShelf),
+                    .liquidGlass(24.dp, seeThroughFilm = onShelf)
+                    .padding(18.dp),
             ) {
                 AnimatedContent(
                     targetState = page,
@@ -178,20 +185,17 @@ fun ControlCenter(
                     },
                     label = "cc-page",
                 ) { p ->
-                    // Keep room for focused rows inside the fade layer so their scaled edges are not clipped.
-                    Box(Modifier.padding(16.dp)) {
-                        // Closing sets the page back to Main while the panel fades out; that page must
-                        // not take focus from the tile Home has just put it back on.
-                        when (p) {
-                            CcPage.Main -> if (Restricted.active) {
-                                KidsPage(vm, now, visible)
-                            } else {
-                                MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
-                            }
-                            CcPage.Inputs -> InputsPage(vm, visible && page == p, focusInputSettings, onOpen)
-                            CcPage.InputSettings -> InputSettingsPage(vm, visible && page == p)
-                            CcPage.Setup -> SetupPage(vm, visible, onOpen)
+                    // Closing sets the page back to Main while the panel fades out; that page must
+                    // not take focus from the tile Home has just put it back on.
+                    when (p) {
+                        CcPage.Main -> if (Restricted.active) {
+                            KidsPage(vm, now, visible)
+                        } else {
+                            MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
                         }
+                        CcPage.Inputs -> InputsPage(vm, visible && page == p, focusInputSettings, onOpen)
+                        CcPage.InputSettings -> InputSettingsPage(vm, visible && page == p)
+                        CcPage.Setup -> SetupPage(vm, visible, onOpen)
                     }
                 }
             }
@@ -259,16 +263,16 @@ private fun MainPage(
     PollBrightness(vm, notches != null, poll)
     val first = remember { FocusRequester() }
     val personalizeFocus = remember { FocusRequester() }
+    val deviceFocus = remember { FocusRequester() }
+    val phoneFocus = remember { FocusRequester() }
     val networkFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
-    // The buttons share one row above a panel-wide slider, so focus searching up from it has three
-    // equally near choices and takes the middle one, Network, whichever button Down came from
-    // (75A7D). Remember that button and send Up back to it.
+    // The three shortcut buttons share one row: remember which one Down came from so Up from the
+    // first control below the row goes back to it (75A7D, issue #1215).
     var cameFrom by remember { mutableStateOf(first) }
     // Firmwares that list their inputs late (see HomeViewModel.refreshSources): look again while
     // the page is open and still empty. One provider or TvInputManager query every 3 s.
     LaunchedEffect(Unit) {
-        // Once as it opens: what is plugged in may have changed since the list was read.
         vm.refreshSources(again = true)
         while (vm.sources.isEmpty()) {
             delay(3000)
@@ -279,115 +283,207 @@ private fun MainPage(
         if (!takeFocus) return@LaunchedEffect
         withFrameNanos { }
         runCatching {
-            if (focus == ControlCenterFocus.Personalize) personalizeFocus.requestFocus()
-            else first.requestFocus()
+            when (focus) {
+                ControlCenterFocus.Personalize -> personalizeFocus.requestFocus()
+                ControlCenterFocus.DeviceInfo -> deviceFocus.requestFocus()
+                ControlCenterFocus.PhoneManagement -> phoneFocus.requestFocus()
+                ControlCenterFocus.Default -> first.requestFocus()
+            }
         }
     }
 
     Column {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                BasicText(timeText(now), style = Type.SmallClock.copy(fontSize = Type.LargeTitle.fontSize * 1.05f))
-                BasicText(dateText(now), style = Type.Callout)
-            }
+        // Fixed title row: panel title on the left, network state on the right. No repeated time
+        // or date here; the desktop's clock stays visible to the left of the panel.
+        Row(
+            Modifier.fillMaxWidth().height(32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                stringResource(R.string.cc_title),
+                style = Type.RowText.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.W700),
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
             val net = vm.network
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GlyphIcon(
-                    when (net.kind) { NetKind.Wifi -> Glyph.Wifi; NetKind.Ethernet -> Glyph.Ethernet; NetKind.Offline -> Glyph.Offline },
-                    Palette.SecondaryLabel, 14.dp, level = net.level,
-                )
-                BasicText(
-                    when (net.kind) {
-                        NetKind.Wifi -> net.name ?: stringResource(R.string.net_wifi)
-                        NetKind.Ethernet -> stringResource(R.string.net_ethernet)
-                        NetKind.Offline -> stringResource(R.string.net_offline)
-                    },
-                    style = Type.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 110.dp),
-                )
-                if (net.vpn) VpnBadge(Palette.SecondaryLabel, fontSize = 9.sp)
+            if (net.vpn) {
+                VpnBadge(Palette.OnPanelSecondary, fontSize = 9.sp)
+                Spacer(Modifier.width(6.dp))
             }
+            GlyphIcon(
+                when (net.kind) { NetKind.Wifi -> Glyph.Wifi; NetKind.Ethernet -> Glyph.Ethernet; NetKind.Offline -> Glyph.Offline },
+                Palette.OnPanelSecondary, 16.dp, level = net.level,
+            )
+            Spacer(Modifier.width(6.dp))
+            BasicText(
+                when (net.kind) {
+                    NetKind.Wifi -> stringResource(R.string.cc_net_wifi)
+                    NetKind.Ethernet -> stringResource(R.string.cc_net_ethernet)
+                    NetKind.Offline -> stringResource(R.string.cc_net_offline)
+                },
+                style = Type.Note.copy(fontSize = 15.sp, color = Palette.OnPanelSecondary),
+                maxLines = 1,
+            )
         }
-
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            RoundButton(
-                Glyph.Input, stringResource(R.string.cc_inputs),
-                focusRequester = first,
-                modifier = Modifier.onFocusChanged { if (it.isFocused) cameFrom = first },
-            ) {
-                // TCL lists no inputs to Android; its own input panel is the next best thing.
-                vm.overlay = if (vm.sources.isEmpty() && SystemProbe.openInputPicker(context)) Overlay.None
-                else Overlay.ControlCenter(CcPage.Inputs)
-            }
-            RoundButton(
-                when (vm.network.kind) { NetKind.Ethernet -> Glyph.Ethernet; NetKind.Offline -> Glyph.Offline; else -> Glyph.Wifi },
-                stringResource(R.string.cc_network),
-                focusRequester = networkFocus,
-                modifier = Modifier.onFocusChanged { if (it.isFocused) cameFrom = networkFocus },
-            ) {
-                vm.whenUnlocked {
-                    val pages = SystemProbe.networkSettingsIntents(context, ethernet = vm.network.kind == NetKind.Ethernet)
-                    LaunchFallback.arm(pages.drop(1))
-                    onOpen(pages.first())
+        // Only the area below the title scrolls, and only when extra rows push its height past
+        // the panel's 484 dp; focus brings each whole row into view.
+        Column(Modifier.heightIn(max = 404.dp).verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().height(88.dp)) {
+                RoundButton(
+                    Glyph.Input, stringResource(R.string.cc_inputs),
+                    focusRequester = first,
+                    modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) cameFrom = first },
+                ) {
+                    // TCL lists no inputs to Android; its own input panel is the next best thing.
+                    vm.overlay = if (vm.sources.isEmpty() && SystemProbe.openInputPicker(context)) Overlay.None
+                    else Overlay.ControlCenter(CcPage.Inputs)
+                }
+                RoundButton(
+                    when (vm.network.kind) { NetKind.Ethernet -> Glyph.Ethernet; NetKind.Offline -> Glyph.Offline; else -> Glyph.Wifi },
+                    stringResource(R.string.cc_network),
+                    focusRequester = networkFocus,
+                    modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) cameFrom = networkFocus },
+                ) {
+                    vm.whenUnlocked {
+                        val pages = SystemProbe.networkSettingsIntents(context, ethernet = vm.network.kind == NetKind.Ethernet)
+                        LaunchFallback.arm(pages.drop(1))
+                        onOpen(pages.first())
+                    }
+                }
+                RoundButton(
+                    Glyph.Gear, stringResource(R.string.cc_settings),
+                    focusRequester = settingsFocus,
+                    modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) cameFrom = settingsFocus },
+                ) {
+                    vm.whenUnlocked {
+                        LaunchFallback.arm(SystemProbe.settingsFallbacks(context))
+                        onOpen(SystemProbe.settingsIntent(context))
+                    }
                 }
             }
-            RoundButton(
-                Glyph.Gear, stringResource(R.string.cc_settings),
-                focusRequester = settingsFocus,
-                modifier = Modifier.onFocusChanged { if (it.isFocused) cameFrom = settingsFocus },
-            ) {
-                vm.whenUnlocked {
-                    LaunchFallback.arm(SystemProbe.settingsFallbacks(context))
-                    onOpen(SystemProbe.settingsIntent(context))
-                }
+            Spacer(Modifier.height(12.dp))
+            // A box or stick has neither a panel nor, with its volume fixed, a sound level of its
+            // own (#1307). Brightness follows the volume with an extra 6 dp, shifting the rows below
+            // by 50 dp; without either slider the spacing collapses.
+            var hasAbove = false
+            if (showsVolume) {
+                VolumeRow(vm, cameFrom)
+                hasAbove = true
             }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        // A box or stick has neither a panel nor, with its volume fixed, a sound level of its own (#1307).
-        if (showsVolume) {
-            VolumeRow(vm, cameFrom)
+            if (showsBrightness) {
+                if (hasAbove) Spacer(Modifier.height(6.dp))
+                BrightnessRow(vm, notches, if (!showsVolume) cameFrom else null)
+            }
+            Spacer(Modifier.height(12.dp))
+            val firstActionUp = if (!showsVolume && !showsBrightness) cameFrom else null
+            // How Home looks (wallpaper, screensaver, focus style, hidden apps, weather) lives in one place.
+            ControlActionRow(
+                Glyph.Photo, stringResource(R.string.cc_personalize),
+                focusRequester = personalizeFocus,
+                modifier = if (firstActionUp != null) Modifier.focusProperties { up = firstActionUp } else Modifier,
+                onClick = { vm.overlay = Overlay.Wallpaper() },
+            )
             Spacer(Modifier.height(6.dp))
-        }
-        if (showsBrightness) BrightnessRow(vm, notches)
-
-        Spacer(Modifier.height(6.dp))
-        // A parent left Kids and Elders mode: one press back into it, no PIN.
-        if (Restricted.enabled && Restricted.suspended) {
-            MenuRow(
-                Glyph.Kids,
-                stringResource(if (Restricted.kind == RestrictedKind.Kids) R.string.cc_kids_back else R.string.cc_elders_back),
-                onClick = { Restricted.start(); vm.overlay = Overlay.None },
+            ControlActionRow(
+                Glyph.Chip, stringResource(R.string.cc_device_info),
+                trailing = DeviceInfoRepository.shortModel(),
+                focusRequester = deviceFocus,
+                onClick = { vm.overlay = Overlay.DeviceInfo() },
             )
+            Spacer(Modifier.height(6.dp))
+            ControlActionRow(
+                Glyph.Phone, stringResource(R.string.cc_phone_management),
+                focusRequester = phoneFocus,
+                onClick = { vm.overlay = Overlay.PhoneManagement(PhoneSource.ControlCenter) },
+            )
+
+            // Optional firmware and state rows keep their existing triggers and confirmations.
+            LaunchedEffect(Unit) { SelfCompile.recheck(context) }
+            val showBack = Restricted.enabled && Restricted.suspended
+            val bootLabel = vm.bootTargetLabel()
+            val showCompile = SelfCompile.offered
+            val showSetup = vm.homeStatus == HomeStatus.NotDefault
+            if (showBack || bootLabel != null || showCompile || showSetup) {
+                Spacer(Modifier.height(12.dp))
+                var gap = false
+                if (showBack) {
+                    ControlActionRow(
+                        Glyph.Kids,
+                        stringResource(if (Restricted.kind == RestrictedKind.Kids) R.string.cc_kids_back else R.string.cc_elders_back),
+                        onClick = { Restricted.start(); vm.overlay = Overlay.None },
+                    )
+                    gap = true
+                }
+                if (bootLabel != null) {
+                    if (gap) Spacer(Modifier.height(6.dp))
+                    ControlActionRow(
+                        Glyph.Power, stringResource(R.string.cc_boot),
+                        trailing = bootLabel,
+                        onClick = { vm.overlay = Overlay.ControlCenter(CcPage.InputSettings) },
+                    )
+                    gap = true
+                }
+                if (showCompile) {
+                    if (gap) Spacer(Modifier.height(6.dp))
+                    ControlActionRow(
+                        Glyph.Download, stringResource(R.string.cc_self_compile),
+                        onClick = { SelfCompile.run(context, auto = false) },
+                    )
+                    gap = true
+                }
+                if (showSetup) {
+                    if (gap) Spacer(Modifier.height(6.dp))
+                    ControlActionRow(
+                        Glyph.Shield, stringResource(R.string.cc_setup_title),
+                        onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Setup) },
+                    )
+                }
+            }
         }
-        // How Home looks (wallpaper, screensaver, focus style, hidden apps, weather) lives in one place.
-        MenuRow(
-            Glyph.Photo,
-            stringResource(R.string.cc_personalize),
-            focusRequester = personalizeFocus,
-            onClick = { vm.overlay = Overlay.Wallpaper() },
+    }
+}
+
+/** A full-row action in Control Center: card colour at rest, white plate with dark content when focused. */
+@Composable
+private fun ControlActionRow(
+    glyph: Glyph,
+    label: String,
+    focusRequester: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+    trailing: String? = null,
+    height: androidx.compose.ui.unit.Dp = 48.dp,
+    onClick: () -> Unit,
+) {
+    Pressable(
+        onClick = onClick,
+        focusRequester = focusRequester,
+        focusedScale = 1f,
+        modifier = modifier.fillMaxWidth(),
+    ) { state ->
+        val bg by animateColorAsState(
+            if (state.focused) Palette.PanelFocus else Palette.PanelCard.copy(alpha = 0.86f),
+            tween(130, easing = Motion.EaseOut),
+            label = "cc-action-bg",
         )
-        // What the TV opens when switched on: easy to forget, and puzzling when it happens.
-        vm.bootTargetLabel()?.let { name ->
-            MenuRow(
-                Glyph.Power,
-                stringResource(R.string.cc_boot),
-                onClick = { vm.overlay = Overlay.ControlCenter(CcPage.InputSettings) },
-                trailing = "$name ›",
-            )
-        }
-
-        // Android 9 to 11, Aerial running uncompiled: reinstalling itself has the system compile it,
-        // which needs the owner's confirmation there (SelfCompile; 12+ does it by itself).
-        LaunchedEffect(Unit) { SelfCompile.recheck(context) }
-        if (SelfCompile.offered) {
-            MenuRow(Glyph.Download, stringResource(R.string.cc_self_compile), onClick = { SelfCompile.run(context, auto = false) })
-        }
-
-        // Installed from the APK alone: how to finish, on the TV or with a computer.
-        if (vm.homeStatus == HomeStatus.NotDefault) {
-            MenuRow(Glyph.Shield, stringResource(R.string.cc_setup_title), onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Setup) }, trailing = "›")
+        val fg = if (state.focused) Palette.PanelOnFocus else Palette.OnPanel
+        Row(
+            Modifier.fillMaxWidth().smoothBackground({ bg }, 14.dp).height(height).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlyphIcon(glyph, fg, 22.dp)
+            BasicText(label, style = Type.RowText.copy(fontSize = 16.sp, lineHeight = 22.sp, color = fg), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (!trailing.isNullOrBlank()) {
+                BasicText(
+                    trailing,
+                    style = Type.Note.copy(fontSize = 14.sp, color = if (state.focused) Palette.PanelOnFocus.copy(alpha = 0.65f) else Palette.OnPanelSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 112.dp),
+                )
+            }
+            GlyphIcon(Glyph.ChevronRight, if (state.focused) fg else Palette.OnPanelSecondary, 16.dp)
         }
     }
 }
@@ -427,16 +523,28 @@ private fun RoundButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Pressable(onClick = onClick, modifier = modifier, focusRequester = focusRequester, focusedScale = 1.1f) { state ->
-        val bg by animateColorAsState(if (state.focused) Palette.Focus else Palette.Fill, tween(140, easing = Motion.EaseOut), label = "round-bg")
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
-            Box(Modifier.size(48.dp).clip(CircleShape).drawBehind { drawRect(bg) }, contentAlignment = Alignment.Center) {
-                GlyphIcon(glyph, if (state.focused) Palette.OnFocus else Palette.Label, 20.dp)
+    Pressable(onClick = onClick, modifier = modifier, focusRequester = focusRequester, focusedScale = 1.06f) { state ->
+        val bg by animateColorAsState(
+            if (state.focused) Palette.PanelFocus else Color(0xFF253E66),
+            tween(140, easing = Motion.EaseOut),
+            label = "round-bg",
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().height(88.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.size(56.dp).clip(CircleShape).drawBehind { drawRect(bg) }, contentAlignment = Alignment.Center) {
+                GlyphIcon(glyph, if (state.focused) Palette.PanelOnFocus else Palette.OnPanel, 26.dp)
             }
             Spacer(Modifier.height(6.dp))
             BasicText(
                 label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = Type.Caption.copy(color = if (state.focused) Palette.Label else Palette.SecondaryLabel, textAlign = TextAlign.Center),
+                style = Type.RowText.copy(
+                    fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.W500,
+                    color = if (state.focused) Palette.OnPanel else Palette.OnPanelSecondary,
+                    textAlign = TextAlign.Center,
+                ),
             )
         }
     }
@@ -482,8 +590,12 @@ private fun SliderRow(
             true
         },
     ) { state ->
-        val bg by animateColorAsState(if (state.focused) Palette.Focus else Palette.Fill, tween(140, easing = Motion.EaseOut), label = "slider-bg")
-        val fg = if (state.focused) Palette.OnFocus else Palette.Label
+        val bg by animateColorAsState(
+            if (state.focused) Palette.PanelFocus else Palette.PanelCard.copy(alpha = 0.86f),
+            tween(140, easing = Motion.EaseOut),
+            label = "slider-bg",
+        )
+        val fg = if (state.focused) Palette.PanelOnFocus else Palette.OnPanel
         val fraction by animateFloatAsState(level, spring(dampingRatio = 1f, stiffness = 700f), label = "slider-level")
         Row(
             Modifier
@@ -500,32 +612,60 @@ private fun SliderRow(
                         while (travelled <= -pitch) { step(-1); travelled += pitch }
                     }
                 }
-                .smoothBackground({ bg }, 14.dp).height(40.dp).padding(horizontal = 14.dp),
+                .smoothBackground({ bg }, 14.dp).height(44.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GlyphIcon(glyph, fg, 18.dp, level = level)
+            GlyphIcon(glyph, fg, 20.dp, level = level)
             if (showTrack) {
-                Canvas(Modifier.weight(1f).height(6.dp)) {
-                    val r = CornerRadius(size.height / 2)
-                    drawRoundRect(fg.copy(alpha = 0.2f), cornerRadius = r)
-                    drawRoundRect(fg, size = Size(size.width * fraction, size.height), cornerRadius = r)
+                Canvas(Modifier.weight(1f).height(24.dp)) {
+                    val cy = size.height / 2f
+                    val trackH = 5.dp.toPx()
+                    val r = CornerRadius(trackH / 2f, trackH / 2f)
+                    drawRoundRect(
+                        fg.copy(alpha = 0.22f),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, cy - trackH / 2f),
+                        size = Size(size.width, trackH),
+                        cornerRadius = r,
+                    )
+                    val f = fraction.coerceIn(0f, 1f)
+                    drawRoundRect(
+                        fg,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, cy - trackH / 2f),
+                        size = Size(size.width * f, trackH),
+                        cornerRadius = r,
+                    )
+                    val knobR = 6.dp.toPx()
+                    val x = knobR + (size.width - 2 * knobR) * f
+                    drawCircle(Color.White, radius = knobR, center = androidx.compose.ui.geometry.Offset(x, cy))
+                    if (state.focused) {
+                        drawCircle(fg.copy(alpha = 0.18f), radius = knobR - 1.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, cy))
+                    }
                 }
+                BasicText(
+                    value,
+                    style = Type.RowText.copy(fontSize = 16.sp, color = fg, textAlign = TextAlign.End),
+                    modifier = Modifier.width(44.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                BasicText(
+                    value,
+                    style = Type.RowText.copy(fontSize = 16.sp, color = fg, textAlign = TextAlign.End),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            BasicText(
-                value,
-                style = Type.Headline.copy(color = fg, textAlign = TextAlign.End),
-                modifier = if (showTrack) Modifier.widthIn(min = 28.dp) else Modifier.weight(1f),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
 
 @Composable
-private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester) {
+private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester?) {
     val volume = vm.volume
     // A sound system over HDMI-CEC holds the volume; the TV's own level stands still, so neither
     // it nor its mute is shown, and the steps still go to the sound system (issue #1562).
@@ -542,7 +682,7 @@ private fun VolumeRow(vm: HomeViewModel, returnTo: FocusRequester) {
         steps = volume.max,
         showTrack = !volume.external,
         onStep = vm::adjustVolume,
-        modifier = Modifier.focusProperties { up = returnTo },
+        modifier = if (returnTo != null) Modifier.focusProperties { up = returnTo } else Modifier,
         onClick = vm::toggleMute,
     )
 }
@@ -575,7 +715,7 @@ private fun PollBrightness(vm: HomeViewModel, native: Boolean, enabled: Boolean)
  * says so: a bare "Brightness" with no slider read as broken (Vidda 85V1F-S, FFalcon, issue #130).
  */
 @Composable
-private fun BrightnessRow(vm: HomeViewModel, notches: Int?) {
+private fun BrightnessRow(vm: HomeViewModel, notches: Int?, returnTo: FocusRequester? = null) {
     val context = LocalContext.current
     // XGIMI (GMUI): the real brightness is the DLP light-engine level. It reads through the HAL
     // class (SystemProbe.xgimiBrightnessLevel) and, on this firmware, writes through it too, so the
@@ -585,10 +725,17 @@ private fun BrightnessRow(vm: HomeViewModel, notches: Int?) {
     val xgimi = remember { SystemProbe.xgimiBrightnessLevel() != null }
     val level = vm.brightness
     if (level == null) {
-        MenuRow(Glyph.Sun, stringResource(R.string.cc_brightness), onClick = {
-            vm.overlay = Overlay.None
-            SystemProbe.openPictureSettings(context)
-        }, trailing = stringResource(R.string.cc_brightness_in_settings) + " ›")
+        ControlActionRow(
+            glyph = Glyph.Sun,
+            label = stringResource(R.string.cc_brightness),
+            trailing = stringResource(R.string.cc_brightness_in_settings),
+            height = 44.dp,
+            modifier = if (returnTo != null) Modifier.focusProperties { up = returnTo } else Modifier,
+            onClick = {
+                vm.overlay = Overlay.None
+                SystemProbe.openPictureSettings(context)
+            },
+        )
     } else {
         SliderRow(
             label = stringResource(R.string.cc_brightness),
@@ -611,6 +758,7 @@ private fun BrightnessRow(vm: HomeViewModel, notches: Int?) {
             },
             onStep = vm::adjustBrightness,
             onClick = {},
+            modifier = if (returnTo != null) Modifier.focusProperties { up = returnTo } else Modifier,
         )
     }
 }
@@ -631,7 +779,7 @@ private fun InputsPage(
         val target = if ((focusInputSettings || shown.isEmpty()) && vm.sources.isNotEmpty()) settings else first
         runCatching { target.requestFocus() }
     }
-    Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.heightIn(max = 404.dp).verticalScroll(rememberScrollState())) {
         MenuRow(Glyph.ChevronLeft, stringResource(R.string.cc_inputs), onClick = { vm.overlay = Overlay.ControlCenter(CcPage.Main) })
         Spacer(Modifier.height(8.dp))
         if (shown.isEmpty()) {
@@ -680,7 +828,7 @@ private fun InputSettingsPage(vm: HomeViewModel, takeFocus: Boolean) {
         runCatching { first.requestFocus() }
     }
     fun name(source: app.orchard.tv.system.TvSource) = source.deviceName?.let { "${source.label} · $it" } ?: source.label
-    Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.heightIn(max = 404.dp).verticalScroll(rememberScrollState())) {
         MenuRow(Glyph.ChevronLeft, stringResource(R.string.cc_inputs_settings), onClick = {
             vm.overlay = Overlay.ControlCenter(CcPage.Inputs, focusInputSettings = true)
         })

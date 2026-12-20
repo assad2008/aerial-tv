@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * closest to SF Symbols among icons an Android app may ship (SF Symbols are licensed for Apple
  * platforms only). Vector paths, rasterized at each UI size, in a square box.
  */
-enum class Glyph { Folder, Pencil, Wifi, Ethernet, Offline, Gear, Input, Speaker, SpeakerMuted, Switches, EyeSlash, Move, Info, Trash, ChevronRight, ChevronLeft, Check, Hdmi, Antenna, Av, Sun, Photo, Play, Bag, CloudSun, Calendar, Cast, Shield, Globe, Moon, Cloud, CloudRain, CloudSnow, CloudFog, CloudBolt, Download, Power, Usb, Home, Kids, Mic }
+enum class Glyph { Folder, Pencil, Wifi, Ethernet, Offline, Gear, Input, Speaker, SpeakerMuted, Switches, EyeSlash, Move, Info, Trash, ChevronRight, ChevronLeft, Check, Hdmi, Antenna, Av, Sun, Photo, Play, Bag, CloudSun, Calendar, Cast, Shield, Globe, Moon, Cloud, CloudRain, CloudSnow, CloudFog, CloudBolt, Download, Power, Usb, Home, Kids, Mic, Grid, Chip, Display, Pulse, Phone, CheckCircle }
 
 @Composable
 fun GlyphIcon(glyph: Glyph, color: Color, size: Dp, modifier: Modifier = Modifier, level: Float = 1f) {
@@ -101,6 +101,12 @@ private fun glyphPath(glyph: Glyph, level: Float): String? {
         Glyph.Home -> GlyphPaths.HOME
         Glyph.Kids -> GlyphPaths.KIDS
         Glyph.Mic -> GlyphPaths.MIC
+        Glyph.Grid -> GlyphPaths.GRID
+        Glyph.Chip -> GlyphPaths.CHIP
+        Glyph.Display -> GlyphPaths.DISPLAY
+        Glyph.Pulse -> GlyphPaths.PULSE
+        Glyph.Phone -> GlyphPaths.PHONE
+        Glyph.CheckCircle -> GlyphPaths.CHECK_CIRCLE
     }
 }
 

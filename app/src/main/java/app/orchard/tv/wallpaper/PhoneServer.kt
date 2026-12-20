@@ -695,28 +695,41 @@ class PhoneServer private constructor(private val context: Context, private val 
             return (1..8).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
         }
 
-        fun lanAddress(context: Context): String? {
-            val cm = context.getSystemService<ConnectivityManager>() ?: return null
-            val current = cm.currentNetwork()
-            // Under a proxy app's VPN the default network is the tunnel, whose address the phone
-            // cannot reach (Clash and the like use 198.18.0.1; Xiaomi S55, issue #667). The Wi-Fi
-            // or Ethernet network under it is still in allNetworks: take its address first.
-            val networks = runCatching { cm.allNetworks.toList() }.getOrDefault(emptyList())
-            val lan = networks.filter { n ->
-                val caps = runCatching { cm.getNetworkCapabilities(n) }.getOrNull() ?: return@filter false
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                    (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-            }.sortedByDescending { it == current }
-            return (lan + listOfNotNull(current)).firstNotNullOfOrNull { n ->
-                runCatching { cm.getLinkProperties(n) }.getOrNull()?.linkAddresses?.map { it.address }
-                    ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress && !isBenchmark(it) }
-            }?.hostAddress
-        }
+        /**
+         * The LAN IPv4 address the phone page uses. Selection lives in [app.orchard.tv.system.LanNetwork]
+         * so Device Information reads the same network.
+         */
+        fun lanAddress(context: Context): String? =
+            app.orchard.tv.system.LanNetwork.primaryIpv4(context)
 
-        /** 198.18.0.0/15, the range proxy apps put their tunnel in; never a home network. */
-        private fun isBenchmark(address: java.net.InetAddress): Boolean {
-            val b = address.address
-            return b.size == 4 && (b[0].toInt() and 0xff) == 198 && (b[1].toInt() and 0xfe) == 18
+        /** Whether the listening server is up, for Device Information; never starts it. */
+        val isListening: Boolean
+            get() = running?.isAlive == true
+
+        /** A QR code at an integer module size that fits [boxPx], including a four-module quiet zone each side. */
+        fun qrSized(text: String, boxPx: Int): Bitmap {
+            val matrix = QRCodeWriter().encode(
+                text, BarcodeFormat.QR_CODE, 0, 0,
+                mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M),
+            )
+            val n = matrix.width
+            val quiet = 4
+            val modules = n + quiet * 2
+            val scale = (boxPx / modules).coerceAtLeast(1)
+            val side = modules * scale
+            val bmp = createBitmap(side, side)
+            val pixels = IntArray(side * side) { Color.WHITE }
+            for (y in 0 until n) for (x in 0 until n) {
+                if (matrix[x, y]) {
+                    for (dy in 0 until scale) for (dx in 0 until scale) {
+                        val px = (x + quiet) * scale + dx
+                        val py = (y + quiet) * scale + dy
+                        pixels[py * side + px] = Color.BLACK
+                    }
+                }
+            }
+            bmp.setPixels(pixels, 0, side, 0, 0, side, side)
+            return bmp
         }
 
         /** A QR code, dark modules on white, each module [scale] pixels square. */

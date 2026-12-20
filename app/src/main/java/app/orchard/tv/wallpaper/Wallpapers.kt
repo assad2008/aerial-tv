@@ -430,19 +430,20 @@ object Wallpapers {
     /** Drops the thumbnails (about 330 KB each); the picker makes them again when it opens. */
     fun trimMemory() = synchronized(thumbs) { thumbs.clear() }
 
-    /** A 16:9 thumbnail for pickers and the phone page. Call off the main thread. */
-    fun thumbnail(id: String): Bitmap? {
-        synchronized(thumbs) { thumbs[id] }?.let { return it }
+    /** A 16:9 thumbnail for pickers and the phone page, sized to where it is drawn. Call off the main thread. */
+    fun thumbnail(id: String, w: Int = 384, h: Int = 216): Bitmap? {
+        val key = if (w == 384 && h == 216) id else "$id#$w#$h"
+        synchronized(thumbs) { thumbs[key] }?.let { return it }
         // A frame kept meanwhile (useLiveFrame) makes this one old: shown, not kept.
         val version = pictureVersion
         val wp = (if (id == LATEST_DAILY || id == ROTATE_PHOTOS) resolve(id) else items.firstOrNull { it.id == id }) ?: return null
         val b = when (wp.kind) {
-            WallpaperKind.Auto -> Gradients.render(Gradients.autoThumb, 384, 216)
+            WallpaperKind.Auto -> Gradients.render(Gradients.autoThumb, w, h)
             // Not kept while no frame of the film can be had: the next look tries again (issue #1158).
-            WallpaperKind.Video -> videoPicture(id, 384, 216) ?: return Gradients.render(Gradients.presets.first(), 384, 216)
-            else -> picture(wp, 384, 216)
+            WallpaperKind.Video -> videoPicture(id, w, h) ?: return Gradients.render(Gradients.presets.first(), w, h)
+            else -> picture(wp, w, h)
         }
-        if (b != null) synchronized(thumbs) { if (version == pictureVersion) thumbs[id] = b }
+        if (b != null) synchronized(thumbs) { if (version == pictureVersion) thumbs[key] = b }
         return b
     }
 

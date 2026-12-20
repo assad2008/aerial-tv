@@ -40,6 +40,19 @@ object Palette {
     /** tvOS draws a focused control as a near-white plate with dark content. */
     val Focus = Color(0xFFF5F5F7)
     val OnFocus = Color(0xFF1D1D1F)
+
+    // Semantic colours of the 960×540 panels (device info, Personalize, Control Center).
+    val PanelBase = Color(0xFF0C1B36)
+    val PanelCard = Color(0xFF1C3256)
+    val OnPanel = Color(0xFFF6F9FF)
+    val OnPanelSecondary = Color(0xFFC2D5F2)
+    val PanelDivider = Color(0xFF2A4168)
+    val PanelFocus = Color(0xFFF6F9FF)
+    val PanelOnFocus = Color(0xFF091736)
+    val CategorySelected = Color(0xFF304B76)
+    val Applied = Color(0xFF2384FF)
+    val StatusOk = Color(0xFF71EBC8)
+    val MeterMemory = Color(0xFF5CC8FF)
 }
 
 object Motion {
@@ -82,10 +95,40 @@ object Type {
         fontFamily = InterDisplay, fontWeight = FontWeight.W700,
         fontSize = 104.sp, letterSpacing = (-0.04).em, color = Palette.Label,
     )
+    /** Home's large clock only: slightly lighter and smaller than the screensaver's 104sp clock. */
+    val HomeClock = TextStyle(
+        fontFamily = InterDisplay, fontWeight = FontWeight.W600,
+        fontSize = 88.sp, letterSpacing = (-0.02).em, color = Palette.Label,
+    )
     /** Over and under the large clock: the date, and the weather. */
     val ClockDate = TextStyle(
+        fontFamily = InterDisplay, fontWeight = FontWeight.W500,
+        fontSize = 18.sp, letterSpacing = (-0.005).em, color = Palette.Label,
+    )
+    /** Split-panel page title: 28/36. */
+    val ColumnTitle = TextStyle(
+        fontFamily = InterDisplay, fontWeight = FontWeight.W700,
+        fontSize = 28.sp, lineHeight = 36.sp, color = Palette.OnPanel,
+    )
+    /** Group heading inside a split panel: 20/28. */
+    val GroupTitle = TextStyle(
         fontFamily = InterDisplay, fontWeight = FontWeight.W600,
-        fontSize = 19.sp, letterSpacing = (-0.005).em, color = Palette.Label,
+        fontSize = 20.sp, lineHeight = 28.sp, color = Palette.OnPanel,
+    )
+    /** Settings row text in a split panel: 18/24. */
+    val RowText = TextStyle(
+        fontFamily = InterText, fontWeight = FontWeight.W600,
+        fontSize = 18.sp, lineHeight = 24.sp, color = Palette.OnPanel,
+    )
+    /** Notes and secondary panel text: 15/21. */
+    val Note = TextStyle(
+        fontFamily = InterText, fontWeight = FontWeight.W500,
+        fontSize = 15.sp, lineHeight = 21.sp, color = Palette.OnPanelSecondary,
+    )
+    /** App names under Home tiles: 16/24. */
+    val AppName = TextStyle(
+        fontFamily = InterText, fontWeight = FontWeight.W600,
+        fontSize = 16.sp, lineHeight = 24.sp, color = Palette.Label,
     )
     val ClockDetail = TextStyle(
         fontFamily = InterText, fontWeight = FontWeight.W600,

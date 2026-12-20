@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,15 +76,20 @@ import app.orchard.tv.ControlCenterFocus
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.HomeViewModel
 import app.orchard.tv.Overlay
+import app.orchard.tv.PhoneSource
+import app.orchard.tv.WallpaperCategory
 import app.orchard.tv.WallpaperFocus
 import app.orchard.tv.R
+import app.orchard.tv.ui.control.PhoneManagementPanel
+import app.orchard.tv.ui.device.DeviceInfoCategory
+import app.orchard.tv.ui.device.DeviceInfoPanel
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.guard.KidsWatch
 import app.orchard.tv.apps.AppEntry
 import app.orchard.tv.ui.control.ControlCenter
-import app.orchard.tv.ui.wallpaper.SheetCovers
 import app.orchard.tv.ui.wallpaper.WallpaperSheet
+import app.orchard.tv.weather.Weather
 import app.orchard.tv.wallpaper.AerialFormats
 import app.orchard.tv.wallpaper.ScreensaverMode
 import app.orchard.tv.wallpaper.Wallpapers
@@ -128,11 +134,20 @@ private val RowNameRoom = 50.dp
 /** Where the large clock's date sits: just under the status pill. */
 private val LargeClockTop = 80.dp
 
-/**
- * From the large clock's top to where the shelf may start: its weather line ends some 136 dp down
- * (216 dp from the top, MiTV-MFTR0, 1.65), and a gap.
- */
-private val LargeClockHeight = 152.dp
+/** Large clock line heights: date cap top to time cap bottom, plus the weather line when shown. */
+private val ClockDateCap = 18f * 0.727f
+private val ClockTimeCap = 88f * 0.727f
+private val ClockWeatherCap = 16f * 0.727f
+private val ClockRowGap = 14.dp
+private fun largeClockHeight(weather: Boolean): Dp =
+    (ClockDateCap + ClockTimeCap).dp + ClockRowGap + if (weather) ClockWeatherCap.dp + ClockRowGap else 0.dp
+
+/** Single-row apps sit so their names end 84 dp above the bottom edge, leaving room for the hint. */
+internal val NameBottomRoom = 84.dp
+
+/** Where single-row tiles start and where their shared name row begins, on a canvas [screenH] tall. */
+internal fun singleRowTopY(screenH: Dp, tileH: Dp): Dp = screenH - NameBottomRoom - TileNameGap - tileH
+internal fun singleRowNameTop(screenH: Dp): Dp = screenH - NameBottomRoom
 
 /**
  * The highest the large clock may go to make room for two rows, level with the status pill. Only
@@ -167,13 +182,14 @@ internal fun gridGap(columns: Int): Dp = when (columns) {
 internal fun restTileWidth(screenW: Dp, columns: Int): Dp = (screenW - GridMargin * 2 - gridGap(columns) * (columns - 1)) / columns
 
 /** Grid geometry for the screen at hand. On a 1080p TV this is a 960×540 dp canvas. */
-private class GridMetrics(screenW: Dp, screenH: Dp, val columns: Int, oneRow: Boolean, plateNames: Boolean, peek: Boolean, plate: Boolean, largeClock: Boolean, clockRight: Boolean) {
+private class GridMetrics(screenW: Dp, screenH: Dp, val columns: Int, oneRow: Boolean, plateNames: Boolean, plate: Boolean, largeClock: Boolean, clockRight: Boolean, weatherShown: Boolean) {
     val margin = GridMargin
     val gap = gridGap(columns)
     val tileW = restTileWidth(screenW, columns)
     val tileH = tileW * 9f / 16f
     val pitchX = tileW + gap
     val pitchY = tileH + 50.dp
+    private val clockHeight = largeClockHeight(weatherShown)
 
     /**
      * Extra room under the top row while it is the one in focus, for names on a plate grown to
@@ -202,27 +218,21 @@ private class GridMetrics(screenW: Dp, screenH: Dp, val columns: Int, oneRow: Bo
      * (four a row with every name) take it up beside the pill, at the left.
      */
     val clockY = if (oneRow || !largeClock) LargeClockTop else
-        (twoRowFit - (if (plate) PlatePadV else 0.dp) - LargeClockHeight)
+        (twoRowFit - (if (plate) PlatePadV else 0.dp) - clockHeight)
             .coerceIn(if (clockRight) LargeClockTop else LargeClockTopMin, LargeClockTop)
 
     /** The highest two rows may start: under the large clock's weather line. What does not fit lifts in on the second row ([shelfLift]). */
-    private val twoRowFloor = if (largeClock) clockY + LargeClockHeight + if (plate) PlatePadV else 0.dp else 0.dp
+    private val twoRowFloor = if (largeClock) clockY + clockHeight + if (plate) PlatePadV else 0.dp else 0.dp
 
     /**
-     * In two-row mode both rows sit low, laid from the bottom up ([twoRowFit]). In one-row mode, or
-     * when every app fits in one row, the row sits low, with only the top of any second row showing
-     * under the focused app's name. Every name shown changes nothing there: the names fit in the gap
-     * between the rows, or on the plate, which grows by [firstGap]. Lifting the row for them as
-     * well showed the second row nearly three times as far (issue #540).
+     * In two-row mode both rows sit low, laid from the bottom up ([twoRowFit]). In one-row mode
+     * the row sits low too, with its names ending [NameBottomRoom] above the bottom edge: the
+     * name slot and the down hint keep their room whatever [peek] shows. Every name shown changes
+     * nothing there: the names fit in the gap between the rows, or on the plate, which grows by
+     * [firstGap]. Lifting the row for them as well showed the second row nearly three times as far
+     * (issue #540).
      */
-    val topRowY = when {
-        !oneRow -> maxOf(twoRowFit, twoRowFloor)
-        peek -> screenH - pitchY - 12.dp - firstGap
-        // Nothing peeks under the row, so it goes as low as it fits: the plate as far from the
-        // bottom edge as from the sides, or without a plate, room for the focused app's name.
-        plate -> screenH - tileH - (PlateMarginBottom + PlatePadV) - firstGap
-        else -> screenH - tileH - 70.dp
-    }
+    val topRowY = if (!oneRow) maxOf(twoRowFit, twoRowFloor) else singleRowTopY(screenH, tileH)
 
     /**
      * Where a row rests once you go down into the grid: the row above stays in view, its top under
@@ -578,9 +588,12 @@ fun HomeScreen(
         val hasPlate = AerialSettings.homePlate
         val largeClock = AerialSettings.largeClock
         val clockRightNow = AerialSettings.clockRight
-        val metrics = remember(maxWidth, maxHeight, columns, oneRow, plateNames, peek, hasPlate, largeClock, clockRightNow) {
-            GridMetrics(maxWidth, maxHeight, columns, oneRow, plateNames, peek, hasPlate, largeClock, clockRightNow)
+        val weatherShown = AerialSettings.showWeather &&
+            Weather.shown(now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) != null
+        val metrics = remember(maxWidth, maxHeight, columns, oneRow, plateNames, hasPlate, largeClock, clockRightNow, weatherShown) {
+            GridMetrics(maxWidth, maxHeight, columns, oneRow, plateNames, hasPlate, largeClock, clockRightNow, weatherShown)
         }
+        val clockMaxWidth = (maxWidth - metrics.margin * 2).coerceAtLeast(200.dp)
         val collapsePx = with(density) { metrics.collapse.toPx() }
 
         // Into the grid as from one row: the first row whole at the top. Two rows go in a row
@@ -607,7 +620,12 @@ fun HomeScreen(
         val openFolder = (overlay as? Overlay.Folder)?.id ?: (overlay as? Overlay.AppMenu)?.inFolder
         val folderOpen = overlay is Overlay.HiddenApps || openFolder != null
         val ccOpen = overlay is Overlay.ControlCenter
-        var sheetIn by remember { mutableStateOf(false) }
+        val splitOpen = overlay is Overlay.Wallpaper || overlay is Overlay.DeviceInfo || overlay is Overlay.PhoneManagement
+        // Once a split panel is all the way in, Home's foreground (clock, tiles, pill) is not drawn
+        // and its accessibility nodes go away; the wallpaper stays behind the dimmed panel.
+        var splitSettled by remember { mutableStateOf(false) }
+        LaunchedEffect(splitOpen) { if (!splitOpen) splitSettled = false }
+        val hideForeground = splitOpen && splitSettled
         var sheetWarm by remember { mutableStateOf(false) }
         // Folders open on Home frosted, as on tvOS; Control Center keeps Home sharp, dimmed.
         val backdropFrost by animateFloatAsState(
@@ -655,6 +673,7 @@ fun HomeScreen(
         val sourceInput = Wallpapers.sourceInput
         // Nothing over Home blurs it: a paused film stays (why: at LiveWallpaper below).
         val filmStandsIn = overlay == Overlay.None || overlay is Overlay.ControlCenter || overlay is Overlay.Wallpaper ||
+            overlay is Overlay.DeviceInfo || overlay is Overlay.PhoneManagement ||
             (overlay is Overlay.AppMenu && overlay.inFolder == null)
         when {
             Wallpapers.selectedId == Wallpapers.LIVE -> LiveWallpaper(
@@ -712,9 +731,6 @@ fun HomeScreen(
                     if (ccOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         homeLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(homeLayer)
-                    } else if (sheetIn) {
-                        // Under Personalize's settled sheet, only what shows above it.
-                        clipRect(bottom = size.height - SheetCovers.toPx()) { this@drawWithContent.drawContent() }
                     } else drawContent()
                 },
         ) {
@@ -743,7 +759,7 @@ fun HomeScreen(
                 // The chosen wallpaper; in "Follow App" mode, light from the focused app.
                 backdrop = Wallpapers.backdrop ?: ambientApp?.art?.backdrop,
                 frosted = Wallpapers.frosted.takeIf { Wallpapers.backdrop != null },
-                plate = plate,
+                plate = if (hideForeground) null else plate,
                 scroll = { scroll.value },
                 collapse = collapsePx,
                 cover = { filmCover.value },
@@ -768,7 +784,7 @@ fun HomeScreen(
             // Before Android 7 there is no picture of Home under Control Center (issue #466), so the
             // GPU draws every tile again under the panel each frame. Lite there once let the clock and
             // tiles fade out under the veil; Home looked gone behind the panel (issue #823), so they stay.
-            Box(
+            if (!hideForeground) Box(
                 Modifier
                     .fillMaxSize()
                     .offset { IntOffset(0, -scroll.value.roundToInt()) },
@@ -794,6 +810,7 @@ fun HomeScreen(
                         toSaver = { clockToSaver.value },
                         saving = vm.screensaverVisible,
                         away = carrying,
+                        maxWidth = clockMaxWidth,
                     )
                 } else if (!clockRight) {
                     CornerClock(
@@ -810,13 +827,10 @@ fun HomeScreen(
                     )
                 }
 
-                // The rows below the shelf stay out of sight until Home scrolls to them: in one row
-                // unless set to peek; in two rows always, as the second row already shows there are more.
-                val hiddenFrom = when {
-                    !oneRow -> columns * 2
-                    !peek -> columns
-                    else -> Int.MAX_VALUE
-                }
+                // The rows below the shelf are not drawn on it: in one row only the first row shows,
+                // in two rows both shelf rows. Rows below fade in with scroll/collapse as you go down.
+                val hiddenFrom = if (oneRow) columns else columns * 2
+                val belowFade = if (oneRow) 1f else 2.5f
                 apps.forEachIndexed { index, app ->
                     key(app.key) {
                         val (x, y) = metrics.slot(index, onTop = !inGrid)
@@ -879,7 +893,7 @@ fun HomeScreen(
                                 .offset { IntOffset(0, (saverFade() * 18.dp.toPx()).roundToInt()) }
                                 .then(
                                     if (index >= hiddenFrom) Modifier.graphicsLayer {
-                                        alpha = (scroll.value / collapsePx * 2.5f).coerceIn(0f, 1f)
+                                        alpha = (scroll.value / collapsePx * belowFade).coerceIn(0f, 1f)
                                         // No offscreen buffer: it would clip the focus frame to the tile.
                                         compositingStrategy = CompositingStrategy.ModulateAlpha
                                     } else Modifier,
@@ -898,10 +912,40 @@ fun HomeScreen(
         homeShot?.let { shot -> Canvas(Modifier.fillMaxSize()) { drawImage(shot) } }
         PanelBackdrop(Wallpapers.frosted.takeIf { Wallpapers.backdrop != null }, { backdropFrost }, { backdropVeil })
 
+        // On the single-row shelf, when there is a next row and the owner asked for the peek hint:
+        // a static down chevron under the names. It takes no focus; going down enters the grid as
+        // before, and it is not shown in the grid, two-row mode, moving, folders or with one row.
+        if (oneRow && peek && rows > columns && !hideForeground) {
+            val hintAllowed = focusedRow == 0 && !inGrid && moving == null && overlay == Overlay.None &&
+                !vm.screensaverVisible && stillCarry == null && !carrying
+            Canvas(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 502.dp)
+                    .size(16.dp, 8.dp)
+                    .diagLayer("hint")
+                    .graphicsLayer {
+                        val fade = if (hintAllowed) (1f - scroll.value / 18f).coerceIn(0f, 1f) else 0f
+                        alpha = fade * (1f - toSaver.value)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    },
+            ) {
+                val stroke = 2.dp.toPx()
+                val w = size.width
+                val h = size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.12f, h * 0.2f)
+                    lineTo(w * 0.5f, h * 0.8f)
+                    lineTo(w * 0.88f, h * 0.2f)
+                }
+                drawPath(path, Color.White.copy(alpha = 0.85f), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+        }
+
         // The pill holds only the network and Control Center. The time joins it once the clock
         // above the top row has scrolled away, so the screen never shows the time twice. The small
         // clock on the right puts the time and weather just left of the pill.
-        Row(
+        if (!hideForeground) Row(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 28.dp, end = metrics.margin - 14.dp)
@@ -1105,7 +1149,7 @@ fun HomeScreen(
                 vm.homeResetPending = true
                 KidsWatch.poke()
             },
-            onDismiss = { vm.overlay = Overlay.Wallpaper() },
+            onDismiss = { vm.overlay = Overlay.Wallpaper(category = WallpaperCategory.Family, focusId = "family_kids") },
         )
 
         // Locked mid-panel (the day's time ran out with Control Center open): the lock is all there is.
@@ -1124,37 +1168,111 @@ fun HomeScreen(
             apps = vm.hiddenApps,
             onUnhide = { key ->
                 vm.unhide(key)
-                if (vm.hiddenApps.isEmpty()) vm.overlay = Overlay.Wallpaper(WallpaperFocus.HiddenApps)
+                if (vm.hiddenApps.isEmpty()) vm.overlay = Overlay.Wallpaper(category = WallpaperCategory.Home, focusId = "hidden")
             },
             // Hidden apps are reached from Personalization, and Back returns there.
-            onDismiss = { vm.overlay = Overlay.Wallpaper(WallpaperFocus.HiddenApps) },
+            onDismiss = { vm.overlay = Overlay.Wallpaper(category = WallpaperCategory.Home, focusId = "hidden") },
         )
 
+        // Kids and Elders mode has no Device Information, Phone Management or Personalize page:
+        // if a parent starts it from the phone while one is open, close it.
+        LaunchedEffect(Restricted.active) {
+            if (Restricted.active && (overlay is Overlay.Wallpaper || overlay is Overlay.DeviceInfo || overlay is Overlay.PhoneManagement)) {
+                vm.overlay = Overlay.None
+            }
+        }
+        val currentOverlay by rememberUpdatedState(overlay)
         WallpaperSheet(
             visible = overlay is Overlay.Wallpaper,
+            category = (overlay as? Overlay.Wallpaper)?.category ?: WallpaperCategory.Wallpaper,
             focusTarget = (overlay as? Overlay.Wallpaper)?.focus ?: WallpaperFocus.Default,
-            onSettled = { sheetIn = it },
+            focusId = (overlay as? Overlay.Wallpaper)?.focusId,
+            confirmPinOff = (overlay as? Overlay.Wallpaper)?.confirmPinOff == true,
+            onSettled = { settled -> if (settled && currentOverlay is Overlay.Wallpaper) splitSettled = true },
             warm = sheetWarm,
             onDismiss = { vm.overlay = Overlay.ControlCenter(CcPage.Main, focus = ControlCenterFocus.Personalize) },
             hiddenCount = vm.hiddenApps.size,
-            onHiddenApps = { vm.whenUnlocked { vm.overlay = Overlay.HiddenApps } },
+            onHiddenApps = { cat, id ->
+                vm.whenUnlocked(returnTo = Overlay.Wallpaper(category = cat, focusId = id)) {
+                    vm.overlay = Overlay.HiddenApps
+                }
+            },
             // Locking needs nothing; unlocking, the PIN where one is set.
-            onHomeLock = { on ->
+            onHomeLock = { on, cat, id ->
+                val back = Overlay.Wallpaper(category = cat, focusId = id)
                 if (on == AerialSettings.homeLocked) Unit
                 else if (on) AerialSettings.chooseHomeLocked(true)
-                else vm.whenUnlocked { AerialSettings.chooseHomeLocked(false); vm.overlay = Overlay.Wallpaper() }
+                else vm.whenUnlocked(returnTo = back) {
+                    AerialSettings.chooseHomeLocked(false)
+                    vm.overlay = back
+                }
             },
-            onKids = vm::setUpKidsMode,
+            onKids = { cat, id ->
+                val back = Overlay.Wallpaper(category = cat, focusId = id)
+                vm.overlay = back
+                vm.setUpKidsMode()
+            },
             homeStatus = vm.homeStatus,
             onStartScreensaver = {
                 vm.overlay = Overlay.None
                 onStartScreensaver()
             },
-            onPin = { on ->
-                if (on) vm.overlay = Overlay.Pin(PinMode.Create) { vm.overlay = Overlay.Wallpaper() }
-                // Kids mode cannot be left without a PIN: it goes with it.
-                else vm.whenUnlocked { AerialSettings.choosePin(null); Restricted.chooseEnabled(false); vm.overlay = Overlay.Wallpaper() }
+            onPin = { on, cat, id ->
+                val back = Overlay.Wallpaper(category = cat, focusId = id)
+                if (on) {
+                    vm.overlay = Overlay.Pin(PinMode.Create, onDone = { vm.overlay = back }, returnTo = back)
+                } else {
+                    vm.overlay = Overlay.Pin(
+                        PinMode.Verify,
+                        onDone = { vm.overlay = Overlay.Wallpaper(category = cat, focusId = id, confirmPinOff = true) },
+                        returnTo = back,
+                    )
+                }
             },
+            onConfirmPinOff = {
+                AerialSettings.choosePin(null)
+                Restricted.chooseEnabled(false)
+                vm.overlay = Overlay.Wallpaper(category = WallpaperCategory.Family, focusId = "family_pin")
+            },
+            onDismissConfirmPinOff = {
+                vm.overlay = Overlay.Wallpaper(category = WallpaperCategory.Family, focusId = "family_pin")
+            },
+            onPhone = { cat ->
+                vm.overlay = Overlay.PhoneManagement(PhoneSource.Personalize, returnCategory = cat)
+            },
+            onOpenNetworkSettings = {},
+        )
+
+        DeviceInfoPanel(
+            visible = overlay is Overlay.DeviceInfo,
+            category = (overlay as? Overlay.DeviceInfo)?.category ?: DeviceInfoCategory.Overview,
+            network = vm.network,
+            active = overlay is Overlay.DeviceInfo && vm.resumed && !vm.screensaverVisible && !vm.screenOff && !Restricted.active,
+            onDismiss = { vm.overlay = Overlay.ControlCenter(CcPage.Main, focus = ControlCenterFocus.DeviceInfo) },
+            onSettled = { settled -> if (settled && currentOverlay is Overlay.DeviceInfo) splitSettled = true },
+        )
+
+        val phoneOverlay = overlay as? Overlay.PhoneManagement
+        PhoneManagementPanel(
+            visible = phoneOverlay != null,
+            network = vm.network,
+            active = phoneOverlay != null && vm.resumed && !vm.screensaverVisible && !vm.screenOff && !Restricted.active,
+            onOpenNetworkSettings = {
+                vm.whenUnlocked {
+                    val pages = SystemProbe.networkSettingsIntents(appContext, ethernet = vm.network.kind == app.orchard.tv.system.NetKind.Ethernet)
+                    LaunchFallback.arm(pages.drop(1))
+                    vm.overlay = Overlay.None
+                    onOpen(pages.first())
+                }
+            },
+            onBack = {
+                val p = phoneOverlay ?: return@PhoneManagementPanel
+                vm.overlay = when (p.source) {
+                    PhoneSource.ControlCenter -> Overlay.ControlCenter(CcPage.Main, focus = ControlCenterFocus.PhoneManagement)
+                    PhoneSource.Personalize -> Overlay.Wallpaper(category = p.returnCategory, focusId = "phone")
+                }
+            },
+            onSettled = { settled -> if (settled && currentOverlay is Overlay.PhoneManagement) splitSettled = true },
         )
 
         val pin = overlay as? Overlay.Pin
@@ -1162,7 +1280,7 @@ fun HomeScreen(
             visible = pin != null,
             mode = pin?.mode,
             onDone = { pin?.onDone?.invoke() },
-            onCancel = { vm.overlay = Overlay.None },
+            onCancel = { vm.overlay = pin?.returnTo ?: Overlay.None },
         )
 
         NoticeBanner(vm.notice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp), vm.noticeGlyph)

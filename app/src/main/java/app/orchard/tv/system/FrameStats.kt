@@ -51,19 +51,49 @@ object FrameStats {
         }, Handler(t.looper))
     }
 
+    /** A read-only snapshot for Device Information, or null before Android 7 or before any samples. */
+    data class FrameSnapshot(
+        val n: Int,
+        val total: Long,
+        val over: Long,
+        val recentOver: Int,
+        val medianMs: Double,
+        val p90Ms: Double,
+        val p99Ms: Double,
+        val maxMs: Double,
+        val gpuMedianMs: Double?,
+        val gpuP90Ms: Double?,
+    )
+
+    fun snapshot(): FrameSnapshot? {
+        if (Build.VERSION.SDK_INT < 24) return null
+        val (n, all, slow, sorted, gpuSorted, recentOver) = synchronized(this) {
+            val n = minOf(count, KEEP.toLong()).toInt()
+            if (n == 0) return null
+            val sorted = total.copyOf(n).also { it.sort() }
+            val gpuSorted = gpu.copyOf(n).also { it.sort() }
+            Data(n, count, over, sorted, gpuSorted, total.copyOf(n).count { it > BUDGET_NS })
+        }
+        fun ms(a: LongArray, p: Double) = a[((n - 1) * p).toInt()].toDouble() / 1e6
+        val gpuOn = Build.VERSION.SDK_INT >= 31
+        return FrameSnapshot(
+            n = n, total = all, over = slow, recentOver = recentOver,
+            medianMs = ms(sorted, 0.5), p90Ms = ms(sorted, 0.9), p99Ms = ms(sorted, 0.99), maxMs = ms(sorted, 1.0),
+            gpuMedianMs = if (gpuOn) ms(gpuSorted, 0.5) else null,
+            gpuP90Ms = if (gpuOn) ms(gpuSorted, 0.9) else null,
+        )
+    }
+
+    private data class Data(val n: Int, val all: Long, val slow: Long, val sorted: LongArray, val gpuSorted: LongArray, val recentOver: Int)
+
     /** One line: how many frames, the median, 90th and 99th percentiles and the slowest of the last [KEEP]. */
     fun summary(): String {
         if (Build.VERSION.SDK_INT < 24) return "not measured before Android 7"
-        val (n, all, slow, sorted, gpuSorted) = synchronized(this) {
-            val n = minOf(count, KEEP.toLong()).toInt()
-            Snapshot(n, count, over, total.copyOf(n).also { it.sort() }, gpu.copyOf(n).also { it.sort() })
-        }
-        if (n == 0) return "no frames yet"
-        fun ms(a: LongArray, p: Double) = "%.1f".format(a[((n - 1) * p).toInt()] / 1e6)
-        val gpuPart = if (Build.VERSION.SDK_INT >= 31) "; GPU median ${ms(gpuSorted, 0.5)} ms, p90 ${ms(gpuSorted, 0.9)} ms" else ""
-        return "last $n frames: median ${ms(sorted, 0.5)} ms, p90 ${ms(sorted, 0.9)} ms, p99 ${ms(sorted, 0.99)} ms, slowest ${ms(sorted, 1.0)} ms$gpuPart; " +
+        val s = snapshot() ?: return "no frames yet"
+        val (n, all, slow) = Triple(s.n, s.total, s.over)
+        fun f(v: Double) = "%.1f".format(v)
+        val gpuPart = if (s.gpuMedianMs != null && s.gpuP90Ms != null) "; GPU median ${f(s.gpuMedianMs)} ms, p90 ${f(s.gpuP90Ms)} ms" else ""
+        return "last $n frames: median ${f(s.medianMs)} ms, p90 ${f(s.p90Ms)} ms, p99 ${f(s.p99Ms)} ms, slowest ${f(s.maxMs)} ms$gpuPart; " +
             "over 16.7 ms: $slow of $all since 5 s after start"
     }
-
-    private data class Snapshot(val n: Int, val all: Long, val slow: Long, val sorted: LongArray, val gpuSorted: LongArray)
 }

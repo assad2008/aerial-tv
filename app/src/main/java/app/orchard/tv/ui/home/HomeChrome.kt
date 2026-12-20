@@ -36,6 +36,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -677,9 +680,13 @@ fun ShelfClock(
     saving: Boolean = false,
     /** The screensaver is carrying Home's wallpaper on: the date and weather go before the time moves. */
     away: Boolean = false,
+    /** Room the weather line may take; past it the place, then the high/low range, are shortened away. */
+    maxWidth: Dp = 848.dp,
+    /** Clock screensaver: the original 104sp display cut, not Home's 88sp style. */
+    saver: Boolean = false,
 ) {
     val drift = heldDrift(saving, now)
-    val shadow = Shadow(Color.Black.copy(alpha = 0.28f), Offset(0f, 2f), blurRadius = 18f)
+    val shadow = Shadow(Color.Black.copy(alpha = 0.36f), Offset(0f, 2f), blurRadius = 18f)
     // The Chinese calendar's date and the weather's details in white too, only lighter in weight:
     // dimmed, they faded into an unshaded film (the owner, Xiaomi MiTV-MFTR0).
     val second = SpanStyle(fontWeight = FontWeight.W500)
@@ -700,6 +707,12 @@ fun ShelfClock(
         // as the fade ended (the owner, Xiaomi MiTV-MFTR0).
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
+    val dateStyle = if (saver) Type.ClockDate.copy(
+        fontWeight = FontWeight.W600, fontSize = 19.sp, letterSpacing = (-0.005).em,
+    ) else Type.ClockDate
+    val timeStyle = if (saver) Type.Clock else Type.HomeClock
+    val dateGap = if (saver) 16.dp else 14.dp
+    val weatherGap = if (saver) 18.dp else 14.dp
     Column(modifier, horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
         // On a TV set to Chinese, the Chinese calendar's date follows, as on the iPhone's lock screen.
         val lunar = if (Locale.getDefault().language == "zh") Lunar.text(now.toLocalDate()) else null
@@ -708,37 +721,81 @@ fun ShelfClock(
                 append(dateText(now))
                 if (lunar != null) withStyle(second) { append("  $lunar") }
             },
-            style = Type.ClockDate.copy(shadow = shadow),
-            modifier = aside.capBox(Type.ClockDate.fontSize),
+            style = dateStyle.copy(shadow = shadow),
+            modifier = aside.capBox(dateStyle.fontSize),
         )
         val context = LocalContext.current
         val softDigits = remember { DiagLog.softClock(context) }
         var timeLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
         BasicText(
             timeText(now),
-            style = Type.Clock.copy(shadow = shadow),
-            modifier = Modifier.padding(top = 16.dp)
-                .toSaverClock(toSaver, Type.Clock.fontSize, 0.dp, drift)
-                .capBox(Type.Clock.fontSize)
+            style = timeStyle.copy(shadow = shadow),
+            modifier = Modifier.padding(top = dateGap)
+                .toSaverClock(toSaver, timeStyle.fontSize, 0.dp, drift)
+                .capBox(timeStyle.fontSize)
                 .then(if (softDigits) Modifier.softwareText({ timeLayout }, toSaver) else Modifier),
             onTextLayout = { timeLayout = it },
         )
         val atMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         Weather.shown(atMs)?.takeIf { AerialSettings.showWeather }?.let { w ->
-            val place = Weather.place?.takeIf { it.length <= 12 }
-            val range = if (w.high != null && w.low != null) stringResource(R.string.weather_high_low, w.high, w.low) else null
-            val age = Weather.hoursOld(w, atMs)?.let { stringResource(R.string.weather_hours_ago, it) }
-            val detail = listOfNotNull(place, stringResource(conditionName(w.kind)), range, age).joinToString(" · ")
-            Row(aside.padding(top = 18.dp).capBox(Type.ClockDetail.fontSize), verticalAlignment = Alignment.CenterVertically) {
-                GlyphIcon(glyphFor(w), Color.White, 18.dp, Modifier.padding(end = 7.dp))
-                BasicText(
-                    buildAnnotatedString {
-                        append(stringResource(R.string.weather_temperature, w.celsius))
-                        withStyle(second) { append("  $detail") }
-                    },
-                    style = Type.ClockDetail.copy(shadow = shadow),
-                )
-            }
+            ShelfWeather(w, atMs, shadow, aside, maxWidth, weatherGap)
+        }
+    }
+}
+
+/** One piece of the weather line; [a11y] replaces the glyph text for a screen reader. */
+private data class WeatherPiece(val text: String, val a11y: String? = null)
+
+/**
+ * The weather under Home's large clock: icon, current temperature, place and condition, today's
+ * high and low, and the age of an old reading when it is past a few hours. On a long line the city
+ * is shortened first, then the high/low range is put away, keeping the current temperature and the
+ * age; a missing high or low is left out and an empty forecast keeps its line's room, as before.
+ */
+@Composable
+private fun ShelfWeather(w: WeatherNow, atMs: Long, shadow: Shadow, aside: Modifier, maxWidth: Dp, topGap: Dp) {
+    val temp = stringResource(R.string.weather_temperature, w.celsius)
+    val condition = stringResource(conditionName(w.kind))
+    val place = Weather.place?.trim()?.takeIf { it.isNotEmpty() }
+    val age = Weather.hoursOld(w, atMs)?.let { stringResource(R.string.weather_hours_ago, it) }
+    val high = w.high?.let { stringResource(R.string.weather_high_arrow, it) }
+    val low = w.low?.let { stringResource(R.string.weather_low_arrow, it) }
+    val highA11y = w.high?.let { stringResource(R.string.weather_high_a11y, it) }
+    val lowA11y = w.low?.let { stringResource(R.string.weather_low_a11y, it) }
+    val style = Type.ClockDetail.copy(shadow = shadow)
+    val density = LocalDensity.current
+    val textRoom = with(density) { (maxWidth - 25.dp).coerceAtLeast(120.dp).toPx() }
+    val measurer = rememberTextMeasurer()
+    fun width(text: String) = measurer.measure(androidx.compose.ui.text.AnnotatedString(text), style).size.width.toFloat()
+    fun line(parts: List<WeatherPiece>): Pair<List<WeatherPiece>, Float> {
+        var total = 0f
+        val out = ArrayList<WeatherPiece>(parts.size * 2)
+        parts.forEachIndexed { i, piece ->
+            if (i > 0) { out += WeatherPiece("  "); total += width("  ") }
+            out += piece; total += width(piece.text)
+        }
+        return out to total
+    }
+    val middleFull = place?.let { listOf(WeatherPiece("$it · $condition")) } ?: listOf(WeatherPiece(condition))
+    val middleShort = place?.takeIf { it.length > 4 }?.let { listOf(WeatherPiece("${it.take(4)}… · $condition")) } ?: middleFull
+    val agePart = age?.let { listOf(WeatherPiece(it)) } ?: emptyList()
+    val range = listOfNotNull(
+        high?.let { WeatherPiece(it, highA11y) },
+        low?.let { WeatherPiece(it, lowA11y) },
+    )
+    val candidates = listOf(
+        listOf(WeatherPiece(temp)) + middleFull + agePart + range,
+        listOf(WeatherPiece(temp)) + middleShort + agePart + range,
+        listOf(WeatherPiece(temp), WeatherPiece(condition)) + agePart + range,
+        listOf(WeatherPiece(temp), WeatherPiece(condition)) + agePart,
+        listOf(WeatherPiece(temp)) + agePart,
+    )
+    val chosen = candidates.firstOrNull { line(it).second <= textRoom } ?: candidates.last()
+    Row(aside.padding(top = topGap).capBox(Type.ClockDetail.fontSize), verticalAlignment = Alignment.CenterVertically) {
+        GlyphIcon(glyphFor(w), Color.White, 18.dp, Modifier.padding(end = 7.dp))
+        line(chosen).first.forEach { piece ->
+            val mod = if (piece.a11y != null) Modifier.clearAndSetSemantics { contentDescription = piece.a11y } else Modifier
+            BasicText(piece.text, style = style, modifier = mod)
         }
     }
 }

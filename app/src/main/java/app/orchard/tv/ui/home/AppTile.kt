@@ -117,8 +117,8 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 
 // D-pad remotes give no tilt to follow, so the lift itself has to read from across the room.
-private const val FOCUSED_SCALE = 1.15f
-private const val PRESSED_SCALE = 1.05f
+private const val FOCUSED_SCALE = 1.08f
+private const val PRESSED_SCALE = 1.04f
 
 /**
  * A tile's rest bounds grown about their middle to its size when focused: where the launch
@@ -136,10 +136,14 @@ private val Corner = 12.dp
 private const val RIM_AT_REST = 0.07f
 
 // High-contrast focus frame: a white ring this far outside the tile, as tvOS draws it.
-private val RingGap = 5.dp
+private val RingGap = 3.dp
 private val ShadowBlur = 14.dp
 private val ShadowDrop = 12.dp
-private val RingWidth = 3.dp
+private val RingWidth = 2.dp
+
+/** All app names on Home share one baseline and one slot; only the focused one is fully white. */
+internal val TileNameGap = 14.dp
+internal val TileNameHeight = 24.dp
 
 /**
  * One app on the home screen, drawn the tvOS way: it lifts toward you when focused, a soft light
@@ -532,7 +536,7 @@ fun AppTile(
 
         if (showName && DiagLayers.shows("names")) BasicText(
             text = app.label,
-            style = Type.Headline.copy(
+            style = Type.AppName.copy(
                 textAlign = TextAlign.Center,
                 // Names sit on the wallpaper; a soft shadow keeps them readable over bright photos.
                 shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f),
@@ -541,17 +545,17 @@ fun AppTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = height + 10.dp)
-                .requiredSize(width + 36.dp, 24.dp)
+                .offset(y = height + TileNameGap)
+                .requiredSize(width + 36.dp, TileNameHeight)
                 .graphicsLayer {
-                    // Only the focused app shows its name. With every name shown, the others stay a
-                    // little dimmer than the focused one.
-                    alpha = (if (AerialSettings.showAllNames) 0.7f + 0.3f * lift else lift) * opacity()
+                    // A fixed slot outside the zooming tile: names never move vertically. With every
+                    // name shown the focused one is white and the rest stay at 78%; with only the
+                    // focused name shown the others keep their slot and just fade.
+                    alpha = (if (AerialSettings.showAllNames) {
+                        if (lift > 0.5f) 1f else 0.78f
+                    } else lift) * opacity()
                     // Keep the shadow outside the text bounds when the name is dimmed or fading.
                     compositingStrategy = CompositingStrategy.ModulateAlpha
-                    // Sits just under the lifted tile, and rises into place as it appears.
-                    translationY = height.toPx() * (scale - 1f) / 2f - (1f - lift) * 6.dp.toPx() +
-                        if (nameOnPlate) 0f else ring * ringIn * (RingGap + RingWidth).toPx() * scale
                 },
         )
     }

@@ -360,10 +360,12 @@ private fun Labels(
         // digits still spread apart a minute in on 2.15, when the first photo came (the reporter's
         // photos, same TV).
         val large = AerialSettings.largeClock
-        val laidOut = if (large) Type.Clock.fontSize else Type.Title.fontSize
+        // Laid out in Home's large-clock cut when Home has the large clock, scaled up to the
+        // screensaver's fixed target size (SaverClockStyle), so handing over does not jump.
+        val laidOut = if (large) Type.HomeClock.fontSize else Type.Title.fontSize
         if (showClock && AerialSettings.screensaverClock) BasicText(
             timeText(now),
-            style = if (large) Type.Clock.copy(color = SaverClockStyle.color) else SaverClockStyle.copy(fontSize = laidOut),
+            style = if (large) Type.HomeClock.copy(color = SaverClockStyle.color) else SaverClockStyle.copy(fontSize = laidOut),
             modifier = Modifier
                 .align(if (AerialSettings.clockRight) Alignment.TopEnd else Alignment.TopStart)
                 .padding(top = SaverClockTop, start = SaverClockSide, end = SaverClockSide)
@@ -779,7 +781,7 @@ private fun ClockSaver(apps: List<AppEntry>, now: LocalDateTime) {
                         x = 64.dp + (w - 64.dp * 2 - 420.dp) * s.x,
                         y = 56.dp + (h - 56.dp * 2 - 170.dp) * s.y,
                     ),
-                ) { ShelfClock(now = now) }
+                ) { ShelfClock(now = now, saver = true) }
             }
         }
     }

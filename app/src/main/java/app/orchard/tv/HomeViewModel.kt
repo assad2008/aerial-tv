@@ -36,6 +36,7 @@ import app.orchard.tv.system.SourceKind
 import app.orchard.tv.system.SystemProbe
 import app.orchard.tv.system.TvSource
 import app.orchard.tv.system.VolumeStatus
+import app.orchard.tv.ui.device.DeviceInfoCategory
 import app.orchard.tv.ui.home.PinMode
 import app.orchard.tv.ui.home.ScreensaverSkips
 import app.orchard.tv.ui.home.TileFaces
@@ -66,17 +67,39 @@ sealed interface Overlay {
     data class AppMenu(val key: String, val anchor: Rect, val inFolder: String? = null) : Overlay
     data class Folder(val id: String) : Overlay
     data object HiddenApps : Overlay
-    data class Wallpaper(val focus: WallpaperFocus = WallpaperFocus.Default) : Overlay
-    data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
+    data class Wallpaper(
+        val focus: WallpaperFocus = WallpaperFocus.Default,
+        val category: WallpaperCategory = WallpaperCategory.Wallpaper,
+        /** Last focused item in the right content (or "phone" for the left footer row). */
+        val focusId: String? = null,
+        /** Asking to turn the parental PIN off needs confirmation before it is changed. */
+        val confirmPinOff: Boolean = false,
+    ) : Overlay
+    data class DeviceInfo(val category: DeviceInfoCategory = DeviceInfoCategory.Overview) : Overlay
+    data class PhoneManagement(
+        val source: PhoneSource = PhoneSource.ControlCenter,
+        /** Where Personalize was when the phone page opened, to return there. */
+        val returnCategory: WallpaperCategory = WallpaperCategory.Wallpaper,
+    ) : Overlay
+    data class Pin(
+        val mode: PinMode,
+        /** Where cancelling (or declining to set a PIN) returns; also the default unlock target. */
+        val returnTo: Overlay = Overlay.None,
+        val onDone: () -> Unit,
+    ) : Overlay
     /** Setting up Kids and Elders mode (Restricted), from Personalize. */
     data object Kids : Overlay
 }
 
 enum class CcPage { Main, Inputs, InputSettings, Setup }
 
-enum class ControlCenterFocus { Default, Personalize }
+enum class ControlCenterFocus { Default, Personalize, DeviceInfo, PhoneManagement }
 
-enum class WallpaperFocus { Default, HiddenApps }
+enum class WallpaperFocus { Default, HiddenApps, Phone }
+
+enum class WallpaperCategory { Wallpaper, Home, Screensaver, Weather, Family }
+
+enum class PhoneSource { ControlCenter, Personalize }
 
 /**
  * Tiles a cold start reads whole before showing Home (two rows and a half, as many as can show);
@@ -447,7 +470,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      * standby or Home.
      */
     fun leaveKidsMode() {
-        overlay = Overlay.Pin(PinMode.Unlock) {
+        overlay = Overlay.Pin(PinMode.Unlock, returnTo = overlay) {
             Restricted.suspend()
             overlay = Overlay.None
         }
@@ -455,7 +478,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the mode's setup: with the PIN, or choosing one first, since leaving the mode needs it. */
     fun setUpKidsMode() {
-        if (!AerialSettings.pinSet) overlay = Overlay.Pin(PinMode.Create) { overlay = Overlay.Kids }
+        val back = overlay
+        if (!AerialSettings.pinSet) overlay = Overlay.Pin(PinMode.Create, onDone = { overlay = Overlay.Kids }, returnTo = back)
         else whenUnlocked { overlay = Overlay.Kids }
     }
 
@@ -700,9 +724,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun whenUnlocked(action: () -> Unit) {
+    /**
+     * Runs [action] at once, or after the parental PIN when one is set (issue #10). Cancelling the
+     * PIN returns to [returnTo], which defaults to the overlay open when it was asked for; a plain
+     * unlock comes back there too unless [action] sets another overlay.
+     */
+    fun whenUnlocked(returnTo: Overlay? = null, action: () -> Unit) {
         if (!AerialSettings.locked) action()
-        else overlay = Overlay.Pin(PinMode.Unlock) { overlay = Overlay.None; action() }
+        else {
+            val back = returnTo ?: overlay
+            overlay = Overlay.Pin(PinMode.Unlock, onDone = { overlay = back; action() }, returnTo = back)
+        }
     }
 
     fun hide(key: String) {
