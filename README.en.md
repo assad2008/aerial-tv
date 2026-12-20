@@ -35,14 +35,15 @@ Made for Xiaomi, TCL, Skyworth, Sony and other TVs sold in China, and runs on bo
   <img src="site/img/grid.jpg" width="49%" alt="The app grid, with a folder in it">
 </p>
 
-- **Home**: your favorite apps in one row on a glass shelf at the bottom, every app below it. Hidden system apps like Xiaomi's App Store and Mi Home show up too.
+- **Home**: your favorite apps in one row near the bottom, every app below it; in one-row mode an optional down arrow under the names hints that more is below. Hidden system apps like Xiaomi's App Store and Mi Home show up too.
 - **Organize**: hold OK (or press Menu) to move an app, put it in a folder, hide it, uninstall it, or have the TV open it at power on and wake. An HDMI input pinned to Home can say what is plugged in (Apple TV, PlayStation, Switch, Xbox, a computer...) and take its icon, or a name you type on your phone.
-- **Arrange from your phone**: scan the code on the TV and your phone shows Home as the TV lays it out. Drag tiles into place; tap one to rename it, change its icon, put it in a folder or hide it; add HDMI and other inputs to Home.
+- **Phone Management**: open it from Control Center or Personalize and scan the QR code with your phone. Your phone shows Home as the TV lays it out: drag tiles into place; tap one to rename it, change its icon, put it in a folder or hide it; add HDMI and other inputs to Home; and manage wallpapers and screensavers, photos and videos, the weather city, and Kids and Elders mode.
 - **Icon library**: popular apps get ready-made 16:9 tile pictures, several for some apps, picked on your phone, each named with where it came from: a set drawn by [le5inioo](https://github.com/le5inioo) ([#706](https://github.com/pengchujin/aerial-tv/issues/706)), the apps' own tvOS icons, Aerial's own for system apps, and Dangbei Launcher's.
-- **Control Center**: press Up from the top row to the top right. Inputs, network, settings, volume, brightness and Personalize.
+- **Control Center**: press Up from the top row to the top right. Network status sits beside the title; Inputs, network, settings, volume, brightness and Personalize, plus Device Information and Phone Management.
+- **Device Information**: opened from Control Center, five read-only pages: Device Overview (LAN IP, model, processor, Android version, memory and storage use), Hardware & System, Network (signal, link speed, gateway, DNS, live traffic), Display & Decoding (display mode, HDR, hardware or software decoding for H.264 / HEVC / VP9 / AV1) and Diagnostics (default home, Home Guard, actual effects, home frame time). Hardware details still show offline.
 - **Screensaver**: Apple TV's 114 aerial films, in 4K or 4K Dolby Vision where the TV supports it, your photos, a clock, or local videos sent from your phone ([guide, Chinese](docs/SCREENSAVER_VIDEOS.md)).
 - **Wallpaper**: Bing's photo of the day, fourteen built-ins, photos and videos you upload by scanning a code with your phone, or aerial films that play behind the apps after ten still seconds on Home and stop on the frame showing at any key.
-- **Personalize**: four, five or six apps a row, one or two rows, clock size and corner, app names, focus style and key sounds.
+- **Personalize**: a split panel: wallpaper previews four to a page with the one in use marked; Home Screen (four, five or six apps a row, one or two rows, next-row hint, shelf, app names, clock, focus style, key sounds, effects), Screensaver, Weather, and Family & System (parental PIN, Kids and Elders mode, default home status, version).
 
 <p align="center">
   <img src="site/img/folder.jpg" width="49%" alt="An open folder">
@@ -228,7 +229,7 @@ Most TVs sold in China only accept their own home screen and clear third-party a
 | TCL | MT5879 (China), 98T8H | Android 11 | ✅ In daily use ([notes](docs/devices/tcl-mt5879-cn.md); 98T8H: [#803](https://github.com/pengchujin/aerial-tv/issues/803)) |
 | TCL | Q9L Pro | Android 14 | ⚠️ ADB over a USB cable only; allow Aerial to auto-start in the TV manager; inputs switch from 1.77 on ([#792](https://github.com/pengchujin/aerial-tv/issues/792)) |
 | TCL | 85T7L Pro (MT9655_4K_CN) | Android 14 | ⚠️ adb over a USB cable only (network adb listens on IPv6 alone and can't be reached); standard won't install, guard with `boot_app_componentname` set to Aerial boots into Aerial and the guard stays ([#1398](https://github.com/pengchujin/aerial-tv/issues/1398)) |
-| TCL | 85Q9L Pro (MT9655_4K_CN) | Android 14 | ✅ Standard build takes over fully (guard installed through 多屏互动 first, then updated in the app to standard); network adb is TLS only and would not pair, so adb was authorized over a USB A-to-A cable; power cut and long standby not tried yet ([#1726](https://github.com/pengchujin/aerial-tv/issues/1726)) |
+| TCL | 85Q9L Pro (MT9655_4K_CN) | Android 14 | ✅ Standard build takes over fully (guard installed through 多屏互动 first, then standard installed over it); network adb is TLS only and would not pair, so adb was authorized over a USB A-to-A cable; power cut and long standby not tried yet ([#1726](https://github.com/pengchujin/aerial-tv/issues/1726)) |
 | TCL | 65T7L (MT9655_4K_CN) | Android 14 | ✅ Guard build; after authorizing over a USB A-to-A cable `adb install` was refused, so it went through 多屏互动 (screen sharing); Home and wake work, a restart not yet tried ([#1547](https://github.com/pengchujin/aerial-tv/issues/1547)) |
 | TCL | 65V8E (tc8000 ay30a2) | Android 11 | ✅ After a power cut the stock launcher shows for 6–8 s first ([#1137](https://github.com/pengchujin/aerial-tv/issues/1137)) |
 | TCL | 65V8M Pro (T966D5, V066) | Android 14 | ⚠️ The TV booted into Aerial with the guard build. Pressing Home in TCL Settings returned to Aerial. Home Guard was briefly unbound after boot. [Device notes](docs/devices/ffalcon-t966d5.md#tcl-65v8m-pro) |
@@ -333,12 +334,12 @@ Most TVs sold in China only accept their own home screen and clear third-party a
 | ZHIYING / RIGAL | HS350 projector (HiSilicon, YunOS) | Android 9 | ⚠️ The firmware stops apps sent to the background; Home from another app takes 10–30 s back to Aerial; installed without the script it needs two grants ([#853](https://github.com/pengchujin/aerial-tv/issues/853)) |
 | Other boxes | CM311-1 (modified ATV), PPTV K55U27, HK1 Box (S905X3) | Android 9 | ✅ HK1 Box: set Aerial as the default home ([#838](https://github.com/pengchujin/aerial-tv/issues/838)) |
 | Other boxes | TX9S (Amlogic), S905L3A (reflashed China Mobile box) | Android 9 / 11 | ✅ Set Aerial as the default home; install with the install command for the guard's revival grants ([#1861](https://github.com/pengchujin/aerial-tv/issues/1861), [#1863](https://github.com/pengchujin/aerial-tv/issues/1863)) |
-| Phicomm | T1 box (S912) | Android 7.1.2 | ✅ Moving down from the first row into all apps stutters a little; Personalize → Effects → Smooth helps ([#876](https://github.com/pengchujin/aerial-tv/issues/876)) |
+| Phicomm | T1 box (S912) | Android 7.1.2 | ✅ Moving down from the first row into all apps stutters a little; Personalize → Home Screen → Effects → Smooth helps ([#876](https://github.com/pengchujin/aerial-tv/issues/876)) |
 
 - **Android 4.0–4.4**: [Aerial Lite](#lite) (first release, a beta).
 - **Not supported**: LG webOS, Samsung Tizen, Huawei Vision sets without Android compatibility (the Vision 86 on HarmonyOS 4 with Android 10 works, see the table), and Android older than 4.0.
 - **Can't open ADB**: old LeTV sets, Honor Vision, old Konka models (no version number to tap).
-- **Slow or low-memory TVs**: from 1.48 Aerial picks Lite effects on its own (solid panels, no highlights); you can also choose it in Personalize → Effects.
+- **Slow or low-memory TVs**: from 1.48 Aerial picks Lite effects on its own (solid panels, no highlights); you can also choose it in Personalize → Home Screen → Effects.
 
 <a id="adapt"></a>
 
@@ -358,7 +359,7 @@ Ask me before a standby test or restarting the TV; do not uninstall or disable a
 Show me the finished report, and post it to GitHub only once I agree.
 ```
 
-**2. Send it from your phone**: Control Center → Personalize, scan the QR code, and at the bottom of the phone page choose Report a Problem → Show Diagnostics → Report on GitHub. The model and the version fill the [device support form](https://github.com/pengchujin/aerial-tv/issues/new?template=device.yml), and the diagnostics are copied for you to paste.
+**2. Send it from your phone**: Control Center → Phone Management, scan the QR code, and at the bottom of the phone page choose Report a Problem → Show Diagnostics → Report on GitHub. The model and the version fill the [device support form](https://github.com/pengchujin/aerial-tv/issues/new?template=device.yml), and the diagnostics are copied for you to paste.
 
 On a computer you can also run `curl -fsSL https://aerial.qust.me/tools/report.sh | TV=<tv-ip> bash` (reads only) and `curl -fsSL https://aerial.qust.me/tools/selftest.sh | TV=<tv-ip> bash` (presses Home, opens the settings, checks that Aerial comes back) and paste both into the form. The diagnostics hold no accounts, addresses, Wi-Fi names or app lists. If your TV just works, tell others with the [works-on-my-TV form](https://github.com/pengchujin/aerial-tv/issues/new?template=works.yml).
 
