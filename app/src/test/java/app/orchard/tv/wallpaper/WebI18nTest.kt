@@ -13,7 +13,7 @@ class WebI18nTest {
         val keys = parseStringArray(html, "const KEYS = [")
         assertTrue("Expected KEYS array in web/index.html", keys.size > 100)
 
-        val langs = listOf("zh", "en", "ru", "uk", "kk")
+        val langs = listOf("zh", "en", "ru")
         val tables = langs.associateWith { lang -> parseStringArray(html, " \"$lang\": [") }
 
         for (lang in langs) {

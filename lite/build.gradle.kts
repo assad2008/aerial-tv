@@ -109,7 +109,7 @@ val copySources by tasks.registering(Copy::class) {
     }
 }
 android.sourceSets["main"].java.srcDir(sharedSources)
-// The full app's wording in all five languages, so menus and Control Center say the same thing.
+// The full app's wording in all three languages, so menus and Control Center say the same thing.
 val sharedRes = layout.buildDirectory.dir("generated/sharedRes")
 val copyStrings by tasks.registering(Copy::class) {
     from(rootProject.file("app/src/main/res")) {

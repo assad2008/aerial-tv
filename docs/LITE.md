@@ -9,7 +9,7 @@
 **外观和完整版一致**（户主的要求，2026-10-26）：同样的磁贴、玻璃底板、焦点框、时钟、控制中心、长按菜单、个性化面板和屏保，尺寸、颜色、字体按完整版的代码逐项搬过来。改了完整版的外观，Lite 要跟着改。
 
 - 包名独立：4.x 电视本来就装不了完整版，两者分开发版、分开升级，versionCode 也互不影响。
-- **构建时从完整版复制、不在仓库里存两份的**（`lite/build.gradle.kts`）：`aerials.json`、Inter 字体、`cities-cn.tsv`（assets，复制到 `lite/lite-assets/`，不进版本库）；`GlyphPaths.kt`（图标路径）、`TileRecipes.kt`（精选图标配方）、`Cities.kt`（源码，改包名后放进 `build/generated/shared`）；完整版五种语言的 `strings.xml`（去掉 `app_name`，界面用词和完整版完全一样）。
+- **构建时从完整版复制、不在仓库里存两份的**（`lite/build.gradle.kts`）：`aerials.json`、Inter 字体、`cities-cn.tsv`（assets，复制到 `lite/lite-assets/`，不进版本库）；`GlyphPaths.kt`（图标路径）、`TileRecipes.kt`（精选图标配方）、`Cities.kt`（源码，改包名后放进 `build/generated/shared`）；完整版三种语言的 `strings.xml`（去掉 `app_name`，界面用词和完整版完全一样）。
 - **移植过来、要手动同步的代码**：磁贴算法 `TileArt.kt`（完整版的 `TileArtFactory`，规则和数字不变，Compose 类型换成 Bitmap/Canvas，前景层直接合成进一张图，没有视差）、平滑圆角和焦点框/阴影/玻璃边 `Shapes.kt`（`SmoothCorners.kt`、`AppTile.kt`、`LiquidGlass.kt`）、`Gradients.kt`、`Images.kt` 的一部分、`Lunar.kt`（`java.time` 换成 `Calendar`，4.x 上用 `java.time` 要脱糖、多一个 dex）、`IconLibrary.kt`、`Weather.kt`、`SystemIntents.kt`（`SystemProbe` 里各厂商的设置/网络/信号源入口）。
 - 4.x 没有的：SVG 路径解析（`SvgPath`，完整版用 Compose 的 PathParser）、`letterSpacing`（Android 5.0 起；之前逐字画）、可变字体（Android 8.0 起；之前用系统的 Roboto，和完整版在老系统上一样）。
 

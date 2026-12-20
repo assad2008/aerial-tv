@@ -12,7 +12,7 @@
 - 上传接口 `POST api/videos/send?name=<文件名>`，请求体就是文件本身（`application/octet-stream`），`ScreensaverVideos.receive` 边收边写进库目录里的 `import-<id>.part`，写完再走上面的校验和发布。不用 NanoHTTPD 的 `parseBody`：它先把整个请求体写进缓存，再把文件部分复制一份，还把整个请求体 mmap 进内存，2 GB 的影片要占 4 GB 临时空间，32 位电视（小米 MFTR0 是 armeabi-v7a）也映射不了这么大。放不下或文件名不是 mp4 / mov 时不读请求体，直接回 `saved: false` 并关掉连接。旧的 multipart 接口 `api/videos/upload` 已删除（页面跟 APK 一起发布）。
 - `VideoSaver` 使用 Media3、本地文件和一个有界缓冲的播放列表。影片打不开或 8 秒仍不能播放，就从本轮队列移走；不会因为解码失败删除用户文件。退出屏保会释放播放器。
 - 桌面空闲屏保和 `AerialDream` 复用同一个组件，沿用现有左右切片、返回键和空闲计时。
-- APK 中只有代码和五种语言的界面文字，不含动画。素材通过手机页原有的本地令牌地址导入。
+- APK 中只有代码和三种语言的界面文字，不含动画。素材通过手机页原有的本地令牌地址导入。
 
 ## 验证
 
