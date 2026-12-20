@@ -121,12 +121,13 @@ dependencies {
 }
 
 /**
- * Release builds carry their own dex metadata (assets/aerial-dm/28.dm and 31.dm): the in-app update
- * writes the matching one into its install session beside the APK, and the system then compiles
- * Aerial with its Baseline Profile as it installs. System installers ignore the profile inside the
- * APK (assets/dexopt), and the background job that would compile it later needs an idle device,
- * which a TV that is on never is (Xiaomi MiTV-MFTR0: not once in 8 hours), so without this an
- * updated Aerial ran uncompiled until the next update (docs/PERF-2026-10-30.md).
+ * Release builds carry their own dex metadata (assets/aerial-dm/28.dm and 31.dm): tools/install.sh
+ * writes the matching one into its install session beside the APK, and SelfCompile does the same
+ * when the running APK is uncompiled, so the system compiles Aerial with its Baseline Profile as it
+ * installs. System installers ignore the profile inside the APK (assets/dexopt), and the background
+ * job that would compile it later needs an idle device, which a TV that is on never is (Xiaomi
+ * MiTV-MFTR0: not once in 8 hours), so without this an installed Aerial ran uncompiled until the
+ * next install (docs/PERF-2026-10-30.md).
  *
  * AGP's dex metadata maps API levels to files in dex-metadata-map.properties (28-30: profile format
  * 010, 31 and up: 015; the wrong one is ignored with "Profile version mismatch"). Xiaomi's Android

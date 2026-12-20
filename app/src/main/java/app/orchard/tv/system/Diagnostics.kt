@@ -18,7 +18,7 @@ import app.orchard.tv.BuildConfig
 import app.orchard.tv.guard.GuardSetup
 import app.orchard.tv.guard.HomeGuardService
 import app.orchard.tv.settings.AerialSettings
-import app.orchard.tv.update.Updates
+import app.orchard.tv.update.SelfCompile
 import app.orchard.tv.wallpaper.PhoneServer
 import app.orchard.tv.wallpaper.Wallpapers
 import org.json.JSONArray
@@ -49,7 +49,7 @@ object Diagnostics {
     )
 
     // AerialDiag is in DiagLog already; AerialWeather names the city.
-    private val LOG_TAGS = listOf("AerialGuard", "AerialUpdates", "AerialStream", "AerialWallpaper", "AerialKonkaSources", "AndroidRuntime")
+    private val LOG_TAGS = listOf("AerialGuard", "AerialSelfCompile", "AerialStream", "AerialWallpaper", "AerialKonkaSources", "AndroidRuntime")
 
     /**
      * Whether ART has compiled Aerial with its profile yet. Installed without install.sh (which runs
@@ -144,12 +144,6 @@ object Diagnostics {
         appendLine("            wallpaper=${app.orchard.tv.wallpaper.Wallpapers.selectedId.substringBefore('/')} always_moves=${AerialSettings.wallpaperAlwaysMoves} quality=${AerialSettings.aerialQuality.key} weather=${AerialSettings.showWeather} saver_clock=${AerialSettings.screensaverClock} saver_caption=${AerialSettings.screensaverCaption}")
         runCatching { app.orchard.tv.ui.home.filmGlassReport(context) }.getOrNull()?.let { appendLine("            film glass $it") }
         runCatching { app.orchard.tv.weather.Weather.diagnostics() }.getOrNull()?.let { appendLine("Weather     $it") }
-        appendLine("```")
-
-        appendLine()
-        appendLine("**Update check**")
-        appendLine("```")
-        appendLine(Updates.diagnostics())
         appendLine("```")
 
         appendLine()

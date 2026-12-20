@@ -1,6 +1,5 @@
 package app.orchard.tv.ui.wallpaper
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -46,7 +45,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -74,7 +72,6 @@ import app.orchard.tv.BuildConfig
 import app.orchard.tv.WallpaperFocus
 import app.orchard.tv.R
 import app.orchard.tv.system.HomeStatus
-import app.orchard.tv.update.Updates
 import app.orchard.tv.guard.HomeGuardService
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.ClockHours
@@ -109,7 +106,6 @@ import app.orchard.tv.wallpaper.Wallpapers
 import app.orchard.tv.weather.Weather
 import app.orchard.tv.weather.WeatherKind
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Size
@@ -133,8 +129,6 @@ fun WallpaperSheet(
     onKids: () -> Unit,
     /** Whether Aerial is the home screen or guarded, for the About group. */
     homeStatus: HomeStatus,
-    /** Control Center's update page, for a new version. */
-    onUpdate: () -> Unit,
     /** The sheet is all the way in (true) or not: Home need not draw under it then ([SheetCovers]). */
     onSettled: (Boolean) -> Unit = {},
     /** Draw the closed sheet once, nearly clear, so that its first opening is not its first draw (HomeScreen). */
@@ -193,7 +187,6 @@ fun WallpaperSheet(
                 .padding(start = 40.dp, end = 32.dp, top = 24.dp),
         ) {
             val scroll = rememberScrollState()
-            val scope = rememberCoroutineScope()
             // How Home looks, in the order you see it: the picture behind everything, how Home
             // is laid out over it, what replaces it when idle, then the weather and the PIN.
             // Settings sit in tvOS-style grouped rows; each group's note follows the focused row.
@@ -428,29 +421,16 @@ fun WallpaperSheet(
                         )
                     }
                 }
-                // About Aerial, last (issue #1606): Control Center shows only a new version.
+                // About Aerial, last: the version and whether Aerial is the home screen.
                 Spacer(Modifier.height(22.dp))
                 SectionTitle(R.string.cc_about)
-                Group(stringResource(R.string.cc_about_version, Updates.current) + " · " + BuildConfig.FLAVOR) { note ->
-                    val latest = Updates.available
-                    SettingRow(R.string.cc_about_update, null, note, first = true) {
-                        // Now the last row that takes focus: bring the note under it into view too.
-                        Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(scroll.maxValue) } }) {
-                            ActionChip(
-                                latest?.let { stringResource(R.string.cc_update_to, it) } ?: stringResource(R.string.cc_about_latest),
-                                Glyph.ChevronRight,
-                                // Nothing newer known: look again now.
-                                onClick = { if (latest != null) onUpdate() else Updates.checkIfStale(force = true) },
-                            )
-                        }
-                    }
+                Group(stringResource(R.string.cc_about_version, BuildConfig.VERSION_NAME.substringBefore('-')) + " · " + BuildConfig.FLAVOR) {
                     val (dot, label) = when (homeStatus) {
                         HomeStatus.Default -> Palette.Green to R.string.cc_home_default
                         HomeStatus.Guarded -> Palette.Green to R.string.cc_home_guarded
                         HomeStatus.NotDefault -> Palette.Orange to R.string.cc_home_not_default
                     }
                     // Not a control: shown as a row of the group, without focus.
-                    Box(Modifier.padding(start = 18.dp).fillMaxWidth().height(1.dp).background(Palette.Hairline))
                     Row(Modifier.fillMaxWidth().height(58.dp).padding(start = 18.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText(stringResource(label), style = Type.Body, modifier = Modifier.weight(1f), maxLines = 1)
                         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))

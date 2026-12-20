@@ -12,7 +12,6 @@ import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.DroidlogicTvControl
 import app.orchard.tv.system.HisenseSources
 import app.orchard.tv.system.SystemProbe
-import app.orchard.tv.update.Updates
 import app.orchard.tv.ui.components.DiagLayers
 import app.orchard.tv.ui.components.UhdCanvas
 import app.orchard.tv.wallpaper.AerialQuality
@@ -23,7 +22,6 @@ import kotlinx.coroutines.launch
 /**
  * Options set from a computer over ADB, e.g.
  *   adb shell am broadcast -a app.orchard.tv.CONFIG -n app.orchard.tv/.guard.ConfigReceiver --ez keep_adb true
- *   ... --ez own_screensaver true   (keep Aerial as the system screensaver; see GuardSetup)
  *   ... --ez guard_off_in_standby true  (Home Guard leaves at screen off, back at screen on;
  *                                   for TVs that do not wake with it enabled, issue #371)
  *   ... --ez clear_pin true         (turn the parental PIN off, for an owner who forgot it; Kids
@@ -40,11 +38,8 @@ import kotlinx.coroutines.launch
  *                                   screensavers, as in Personalize; past the parental PIN, as ADB is)
  *   ... --ei preview_apps 3         (Home shows only its first 3 tiles until Aerial restarts, or 0;
  *                                   nothing is saved, for trying a nearly empty Home)
- *   ... --ez check_update true      (look for a new version now, not within three hours)
- *   ... --ez update_test true       ("Download and Install" takes files/update-test.apk instead,
- *                                   until Aerial restarts; for trying an update before a release)
- *   ... --ez update_test_self true  (the same with the APK Aerial runs from: a reinstall, for TVs whose
- *                                   shell cannot write Android/data, as TCL MT5879's)
+ *   ... --ez self_compile true      (reinstall the running APK with its dex metadata now, SelfCompile)
+ *   ... --ez system_compile true    (Android 7-11: have the package manager compile Aerial now)
  *   ... --ez forget_input_crash true  (forget that a mouse or gamepad took the system down on this
  *                                   firmware, so the guard filters keys with one in again; for a
  *                                   TV where something else restarted it, see HomeGuardService)
@@ -184,26 +179,15 @@ class ConfigReceiver : BroadcastReceiver() {
         if (intent.hasExtra("uhd_canvas")) {
             UhdCanvas.choose(context, intent.extras?.get("uhd_canvas") as? Boolean)
         }
-        if (intent.hasExtra("update_test")) {
-            Updates.testApk = if (intent.getBooleanExtra("update_test", false)) {
-                java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "update-test.apk")
-            } else null
-        }
-        if (intent.getBooleanExtra("update_test_self", false)) Updates.testApk = java.io.File(context.applicationInfo.sourceDir)
         // ... --ez self_compile true   (reinstall the running APK with its dex metadata now, SelfCompile)
         if (intent.getBooleanExtra("self_compile", false)) app.orchard.tv.update.SelfCompile.runNow(context)
         // ... --ez system_compile true   (Android 7-11: have the package manager compile Aerial now, SelfCompile)
         if (intent.getBooleanExtra("system_compile", false)) app.orchard.tv.update.SelfCompile.askSystemNow(context)
-        if (intent.getBooleanExtra("check_update", false)) {
-            Updates.init(context)
-            Updates.checkIfStale(force = true)
-        }
         if (intent.hasExtra("keep_adb")) GuardSetup.setKeepAdb(context, intent.getBooleanExtra("keep_adb", false))
         // ... --ei adb_probe_port <port>   (verify the keep_adb toggle without closing a working
         //                                 link, until Aerial restarts; issue #454)
         if (intent.hasExtra("adb_probe_port")) GuardSetup.adbProbePort = intent.getIntExtra("adb_probe_port", 5555)
         if (intent.hasExtra("guard_off_in_standby")) GuardSetup.setOffInStandby(context, intent.getBooleanExtra("guard_off_in_standby", false))
-        if (intent.hasExtra("own_screensaver")) GuardSetup.setOwnScreensaver(context, intent.getBooleanExtra("own_screensaver", false))
         // aerial, photos, clock, videos or system.
         intent.getStringExtra("screensaver")?.let { key ->
             Wallpapers.init(context)

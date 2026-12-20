@@ -30,7 +30,7 @@ case "$*" in
   'shell settings get secure enabled_notification_listeners') echo null ;;
   'shell dumpsys notification') echo app.orchard.tv/app.orchard.tv.guard.RevivalListener ;;
   'shell dumpsys accessibility') echo label=Aerial ;;
-  'shell settings get secure screensaver_enabled') echo 0 ;;
+  'shell settings get secure screensaver_enabled') echo 1 ;;
   'shell settings get secure enabled_accessibility_services') echo app.orchard.tv/app.orchard.tv.guard.HomeGuardService ;;
   'shell pm path com.jamdeo.tv.vod') [ -n "$JAMDEO" ] && echo package:/system/app/jamdeo.apk ;;
   'shell setprop persist.vt.use_home_pkg app.orchard.tv') ;;
@@ -88,6 +88,12 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Aerial is the home screen', result.stdout)
         self.assertIn('shell pm grant', calls)
+
+    def test_does_not_change_the_system_screensaver(self):
+        result, calls = self.run_install('Success', 0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('screensaver_components', calls)
+        self.assertNotIn('own_screensaver', calls)
 
     def test_vidaa_with_empty_home_property_gets_aerial(self):
         # Issue #1679: VIDAA MT9603 left persist.vt.use_home_pkg empty and still opened 聚好看 on Home.

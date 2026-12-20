@@ -19,10 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import android.util.Log
 import app.orchard.tv.MainActivity
-import app.orchard.tv.dream.AerialDream
-import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.system.DiagLog
-import app.orchard.tv.system.SystemScreensaver
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,7 +76,6 @@ object GuardSetup {
     private const val SHUTDOWN_HOLD_MS = 2 * 60_000L
     @Volatile private var shutdownRecheck = false
 
-    private const val KEY_OWN_SCREENSAVER = "own_screensaver"
     private const val KEY_HOME_IN_FRONT = "home_in_front"
     private const val KEY_HOME_IN_FRONT_AT = "home_in_front_at"
     private const val KEY_HOME_IN_FRONT_BOOT = "home_in_front_boot"
@@ -92,8 +88,6 @@ object GuardSetup {
     private const val KEY_STOCK_VISIT_UNTIL = "stock_visit_until"
     private const val KEY_STOCK_VISIT_BOOT = "stock_visit_boot"
     private const val KEY_STOCK_VISIT_BOOT_ID = "stock_visit_boot_id"
-    private const val KEY_SCREENSAVER_SWITCHED_OFF = "screensaver_switched_off"
-    private const val KEY_SCREENSAVER_ENABLED = "screensaver_enabled"
     private const val KEY_OFF_IN_STANDBY = "guard_off_in_standby"
     private const val KEY_STEPPED_OUT_AT = "stepped_out_at"
     private const val KEY_STEPPED_OUT_BOOT = "stepped_out_boot"
@@ -371,7 +365,7 @@ object GuardSetup {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HOME_IN_FRONT, false)
 
     /**
-     * Control Center opened the system installer on a new Aerial (update/Updates.kt). When the
+     * SelfCompile opened the system installer on a reinstall. When the
      * installer is done, Aerial has been replaced and its task is gone, so whatever was under it
      * shows; on Xiaomi MiTV-MFTR0 that was a PatchWall details page, not its home activity. The
      * guard of the new Aerial brings Home back then ([installerJustClosed]). Written at once: the
@@ -381,7 +375,7 @@ object GuardSetup {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_INSTALLER_OPENED, System.currentTimeMillis()).commit()
     }
 
-    /** Whether Control Center opened the installer in the last 15 minutes; asks only once. */
+    /** Whether Aerial opened the installer in the last 15 minutes; asks only once. */
     fun installerJustClosed(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val at = prefs.getLong(KEY_INSTALLER_OPENED, 0L)
@@ -755,103 +749,6 @@ object GuardSetup {
     }
 
     /**
-     * Whether Aerial owns the TV's system screensaver (tools/install.sh sets it when it writes
-     * screensaver_components; tools/restore.sh clears it). TCL MT5879 writes its own screensaver
-     * back on every boot, so Aerial puts itself back each time it starts.
-     */
-    fun setOwnScreensaver(context: Context, own: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_OWN_SCREENSAVER, own).apply()
-        if (own) keepScreensaver(context)
-    }
-
-    private fun keepScreensaver(context: Context) {
-        if (!isUserUnlocked(context)) return
-        val resolver = context.contentResolver
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val key = "screensaver_components"
-        val current = Settings.Secure.getString(resolver, key).orEmpty()
-        val mine = ComponentName(context, AerialDream::class.java).flattenToString()
-        // 1.6 and earlier: the class was OrchardDream, and install.sh had claimed the screensaver.
-        val renamed = "${context.packageName}/${context.packageName}.dream.OrchardDream" in current
-        if (renamed) prefs.edit().putBoolean(KEY_OWN_SCREENSAVER, true).apply()
-        if (!prefs.getBoolean(KEY_OWN_SCREENSAVER, false) || current == mine) return
-        // "System" chosen in Personalize: the firmware's dream stays (screensaverModeChanged).
-        if (systemChosen(context)) return
-        runCatching {
-            Settings.Secure.putString(resolver, key, mine)
-            Log.i(TAG, "the system screensaver was $current; put Aerial's back")
-        }.onFailure { Log.w(TAG, "could not set the system screensaver", it) }
-    }
-
-    /**
-     * "Never" for the screensaver switches the system's off too while it is Aerial's, since that is
-     * what starts over other apps: on a Haier TV (Android 9) it came up over a phone casting to the
-     * TV, and no delay in Personalize could stop it (issue #333). Switched back on when a delay is
-     * chosen again, and only if Aerial was the one that switched it off.
-     */
-    fun setSystemScreensaverOff(context: Context, off: Boolean) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
-        val resolver = context.contentResolver
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        runCatching {
-            if (off) {
-                val mine = ComponentName(context, AerialDream::class.java).flattenToString()
-                if (Settings.Secure.getString(resolver, "screensaver_components") != mine) return
-                if (Settings.Secure.getInt(resolver, KEY_SCREENSAVER_ENABLED, 1) == 0) return
-                Settings.Secure.putInt(resolver, KEY_SCREENSAVER_ENABLED, 0)
-                prefs.edit().putBoolean(KEY_SCREENSAVER_SWITCHED_OFF, true).apply()
-                Log.i(TAG, "screensaver set to never; switched the system's off")
-            } else if (prefs.getBoolean(KEY_SCREENSAVER_SWITCHED_OFF, false)) {
-                Settings.Secure.putInt(resolver, KEY_SCREENSAVER_ENABLED, 1)
-                prefs.edit().remove(KEY_SCREENSAVER_SWITCHED_OFF).apply()
-                Log.i(TAG, "screensaver delay chosen; switched the system's back on")
-            }
-        }.onFailure { Log.w(TAG, "could not change the system screensaver", it) }
-    }
-
-    private fun systemChosen(context: Context) =
-        context.getSharedPreferences("wallpaper", Context.MODE_PRIVATE).getString("screensaver", null) == "system"
-
-    /**
-     * The screensaver chosen in Personalize changed. "System" gives the TV's dream back to the one
-     * the firmware came with, where Aerial had taken it (TCL); any other choice takes it again.
-     */
-    fun screensaverModeChanged(context: Context) {
-        if (!isUserUnlocked(context)) return
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!systemChosen(context)) {
-            keepScreensaver(context)
-            // "Never" switches the system's screensaver off only while it is Aerial's; coming back
-            // from "System" with "Never" still chosen does that again.
-            if (AerialSettings.screensaverMinutes == AerialSettings.NEVER) setSystemScreensaverOff(context, true)
-            return
-        }
-        val resolver = context.contentResolver
-        val mine = ComponentName(context, AerialDream::class.java).flattenToString()
-        val firmware = SystemScreensaver.firmwareDream(context)
-        // Aerial's dream in the system's place, set by the install's adb or by hand, though this
-        // install was never told it owns it (the APK put on alone): "System" left it there, so
-        // the TV kept a screensaver that was not its own (MiTV-MFTR0, issue #1609). Given back, and
-        // remembered as taken so that choosing Aerial's again puts it back.
-        if (firmware != null && Settings.Secure.getString(resolver, "screensaver_components").orEmpty() == mine) {
-            runCatching {
-                Settings.Secure.putString(resolver, "screensaver_components", firmware)
-                prefs.edit().putBoolean(KEY_OWN_SCREENSAVER, true).apply()
-                Log.i(TAG, "screensaver set to the system's; the dream is $firmware again")
-            }.onFailure { Log.w(TAG, "could not give the system screensaver back", it) }
-        }
-        // "Never" had switched the system's screensaver off; "System" wants it on, and the delay
-        // page shows the firmware's then (MiTV-MFTR0, issue #1609: it stayed off and never came).
-        setSystemScreensaverOff(context, false)
-    }
-
-    /**
-     * The firmware wrote its own dream back while Aerial's was chosen: TCL MT5879 put back its
-     * art screensaver at boot once, after Aerial had looked (watched by Home Guard).
-     */
-    fun screensaverSettingChanged(context: Context) = keepScreensaver(context)
-
-    /**
      * A persisted component override survives an APK update. On Skyworth 8N312_H5D the boot
      * receiver was disabled even though the manifest enables it. Android 8's shell cannot
      * change another app's component, but the owning app can clear its own override. Vidda's
@@ -973,7 +870,6 @@ object GuardSetup {
         watchEnabledList(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return false
         restoreReceivers(context)
-        keepScreensaver(context)
         RevivalSync.ensure(context)
         ensureListenerBeforeNougat(context)
         if (standingOut(context)) { watchScreenOn(context); return false }

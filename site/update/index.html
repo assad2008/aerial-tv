@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
-<!-- Opened from the QR code on the TV's update page (Control Center → New Version). The TV puts
+<!-- Opened from the QR code on the TV's setup or update page. The TV puts
      its version, flavor and LAN address after the #, which the browser never sends here. -->
 <style>
   :root { --bg: #000; --card: #1c1c1e; --line: rgba(255,255,255,.1); --text: #f5f5f7; --muted: #a1a1a6; --accent: #2997ff; }
@@ -78,7 +78,7 @@ const T = {
   zh: {
     title: '升级 Aerial', lang: 'English',
     sub: v => v ? `电视上现在是 Aerial ${v}。` : '',
-    tvHead: '在电视上', tvBody: '1.32 起，控制中心里出现「有新版本」时，点「下载并安装」，再在系统的安装界面里确认就行。电视不让 App 安装应用时，用下面的方法。',
+    tvHead: '在电视上', tvBody: 'Aerial 不再在应用内检查和下载更新，升级就是把安装再做一遍：用下面的方式重新安装一次，App、排列顺序、壁纸和设置都会保留。',
     pcHead: '在电脑上', pcBody: '电脑和电视连同一个网络，在 macOS 或 Linux 的终端里运行（和第一次安装是同一条命令）：',
     pcNote: 'TCL 电视上会弹出多屏互动的提示，选「同意」。Windows 请交给上面的 Agent。',
     aiHead: '交给 Agent（最省事）', aiBody: '复制下面这段，发给能在电脑上运行命令的 Agent，比如：',
@@ -115,7 +115,7 @@ const T = {
   en: {
     title: 'Update Aerial', lang: '中文',
     sub: v => v ? `This TV has Aerial ${v}.` : '',
-    tvHead: 'On the TV', tvBody: 'From 1.32, when Control Center shows New Version, choose Download and Install, then confirm in the system installer. If the TV does not let apps install apps, use one of the ways below.',
+    tvHead: 'On the TV', tvBody: 'Aerial no longer checks for or downloads updates in the app; updating means installing it again. Use one of the ways below: apps, layout, wallpaper and settings are kept.',
     pcHead: 'On a computer', pcBody: 'On a computer on the same network as the TV, run this in a macOS or Linux terminal (the same command as the first install):',
     pcNote: 'TCL TVs show a 多屏互动 prompt: choose 同意 (Agree). On Windows, hand it to an agent above.',
     aiHead: 'Hand it to an agent (easiest)', aiBody: 'Copy this and give it to an agent that can run commands on your computer, such as:',

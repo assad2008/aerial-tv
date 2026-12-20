@@ -15,7 +15,6 @@ import app.orchard.tv.dream.AerialDream
 object SystemScreensaver {
     private const val TAG = "AerialScreensaver"
     private const val COMPONENTS = "screensaver_components"
-    private const val DEFAULT_COMPONENT = "screensaver_default_component"
 
     /** Xiaomi's screensaver, which HyperOS starts by its own timer (screen_saver_timeout), not as a dream. */
     const val XIAOMI = "com.xiaomi.mitv.hyper.screensaver"
@@ -29,14 +28,9 @@ object SystemScreensaver {
     private fun component(context: Context): String =
         runCatching { Settings.Secure.getString(context.contentResolver, COMPONENTS) }.getOrNull().orEmpty()
 
-    /** Aerial's own dream is the TV's screensaver (tools/install.sh sets it where dreams are on). */
+    /** Aerial's own dream is the TV's screensaver (chosen by the owner in the TV's settings). */
     fun isAerials(context: Context): Boolean =
         dreamsOn(context) && component(context).split(',').firstOrNull() == ComponentName(context, AerialDream::class.java).flattenToString()
-
-    /** The dream the firmware came with, or null where it has none on record. */
-    fun firmwareDream(context: Context): String? =
-        runCatching { Settings.Secure.getString(context.contentResolver, DEFAULT_COMPONENT) }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith(context.packageName + "/") }
 
     /**
      * After how long the firmware starts its own screensaver, for "System" chosen: Xiaomi's own

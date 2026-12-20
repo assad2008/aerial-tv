@@ -9,7 +9,7 @@ import androidx.core.content.edit
 import android.os.SystemClock
 import android.provider.Settings
 import app.orchard.tv.apps.IconLibrary
-import app.orchard.tv.guard.GuardSetup
+
 import app.orchard.tv.system.DeviceClass
 import app.orchard.tv.wallpaper.AerialQuality
 import java.security.MessageDigest
@@ -408,7 +408,6 @@ object AerialSettings {
     fun chooseScreensaverMinutes(minutes: Int) {
         screensaverMinutes = minutes
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putInt("screensaver_minutes", minutes) }
-        GuardSetup.setSystemScreensaverOff(app, minutes == NEVER)
     }
 
     fun chooseCecSwitch(on: Boolean) {

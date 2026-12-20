@@ -386,14 +386,8 @@ if ! adb shell dumpsys notification 2>/dev/null | grep -q "$PKG/$PKG.guard.Reviv
   echo "short standby the TV's launcher can show for up to a minute. Keep auto-sync on. If Home ever stays" >&2
   echo "on the TV's launcher: TV=$TV $0 repair" >&2
 fi
-# TVs on Android's standard screensaver (TCL's carries a membership upsell) get Aerial's instead,
-# so it also starts while another app sits idle. Xiaomi uses its own; Aerial covers it from Home.
-if [ "$(adb shell settings get secure screensaver_enabled | tr -d '\r')" = 1 ]; then
-  adb shell settings put secure screensaver_components "$PKG/$PKG.dream.AerialDream"
-  # Some firmwares (TCL) put their own back on every boot; Aerial restores it when it starts.
-  adb shell am broadcast -a "$PKG.CONFIG" -n "$PKG/.guard.ConfigReceiver" --ez own_screensaver true >/dev/null
-  echo "Aerial's screensaver is now the TV's screensaver."
-fi
+# TVs on Android's standard screensaver get no change: Aerial does not touch
+# screensaver_components or screensaver_enabled (its own screensaver still runs from Home).
 # TCL's "open at power-on" (system boot_app_mode / boot_app_componentname, read by com.tcl.ttvs at
 # boot): with Aerial there it is the first screen after power-on, before TCL's launcher ever shows.
 # Without it the guard brings Aerial back over the launcher some 10 s later, and once on TCL MT5879

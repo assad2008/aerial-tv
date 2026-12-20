@@ -48,7 +48,7 @@
 | 手机配置页（换图标、改名、排列主屏幕、上传照片和视频、设天气城市） | ✅ | 完整版的网页和接口（`PhoneServer`），NanoHTTPD + ZXing 3.3.0；端口 8790 被占用时依次用 8791… |
 | HOME 键回到第一个磁贴、开机打开的 App | ✅ | |
 | 儿童与长辈模式：只显示选好的 App、不能整理、退出要家长密码、每天时长 / 最晚到几点 / 休息、锁屏和「再看 N 分钟」、手机页的卡片 | ✅ | `Kids.kt`（完整版的 `Restricted` + `KidsWatch`，时间规则用 `Calendar` 重写，`KidsTimeTest`）、`KidsPanels.kt`（设置面板是一列：选项、进入按钮、App 列表；锁屏）。没有守护：4.4 以下每 2 秒用 `getRunningTasks` 看前台（`GET_TASKS`，maxSdk 20），把没选的 App 拉回来；5.0 以上只能限制桌面。提醒用 Toast。可选的 App 里没有信号源（Lite 没有信号源磁贴） |
-| 航拍壁纸、我的视频当壁纸、信号源磁贴、应用内升级、系统屏保、4K/杜比画质 | ❌ | 原因见下面「不做的」 |
+| 航拍壁纸、我的视频当壁纸、信号源磁贴、系统屏保、4K/杜比画质 | ❌ | 原因见下面「不做的」 |
 | 守护版（无障碍接管 HOME） | ❌ | Lite 只有 standard 版（声明 HOME） |
 
 ### 航拍屏保
@@ -99,7 +99,7 @@ adb install -r lite/build/outputs/apk/release/lite-release.apk
 - 滚动内容画到面板外面：开着硬件加速时，父容器的 `clipChildren` 只把子 View 裁到子 View 自己的边界，所以视口要靠**视口的父容器** clipChildren=true 才会被裁。`Sheet.unclip` 现在保留视口和它父容器的裁剪。
 - 控制中心获得焦点的控件放大后被父容器切成直角（上一轮的 `unclip`）。
 
-**不做的**：航拍壁纸和我的视频当壁纸（4.x 上首页底下一直播视频太重）、系统屏保（Lite 不是 DreamService）、4K/杜比画质（4.x 基本没有 HEVC）、信号源磁贴（4.x 没有 `TvInputManager`）、应用内升级（还没有 Lite 的版本文件，升级就是再装一次）。
+**不做的**：航拍壁纸和我的视频当壁纸（4.x 上首页底下一直播视频太重）、系统屏保（Lite 不是 DreamService）、4K/杜比画质（4.x 基本没有 HEVC）、信号源磁贴（4.x 没有 `TvInputManager`）。
 
 **验证（2026-10-27）**
 

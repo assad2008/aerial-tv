@@ -15,8 +15,8 @@ import java.io.File
 
 /**
  * Has the system compile an Aerial that runs uncompiled, by installing the running APK over itself
- * together with its own dex metadata (assets/aerial-dm), the way an update from Control Center does
- * (Updates.installBySession). The same version again is an ordinary replace: settings, wallpaper,
+ * together with its own dex metadata (assets/aerial-dm), the same way an install with .dm does
+ * (SelfInstall). The same version again is an ordinary replace: settings, wallpaper,
  * photos and the permissions ADB granted stay.
  *
  * Installed from a USB stick, an app store, TCL 多屏互动 or a phone's ADB tool, and on the update
@@ -32,7 +32,7 @@ import java.io.File
  * confirmation; Android 7 and 8 take no dex metadata at install, so there nothing else helps.
  */
 object SelfCompile {
-    private const val TAG = "AerialUpdates"
+    private const val TAG = "AerialSelfCompile"
     private const val PREFS = "self_compile"
     private const val KEY_TRIED = "tried_version"
     private const val KEY_ASKED_SYSTEM = "system_install"
@@ -80,9 +80,9 @@ object SelfCompile {
 
     /** Whether reinstalling would help: Android 9+, the official package, uncompiled, metadata in the APK, not tried for this version. */
     private fun worthIt(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 28 || !Updates.canInstall(context) || triedThisVersion(context)) return false
+        if (Build.VERSION.SDK_INT < 28 || !SelfInstall.canInstall(context) || triedThisVersion(context)) return false
         val odex = odexBytes(context) ?: return false
-        return odex < COMPILED_BYTES && Updates.ownDexMetadata(context) != null
+        return odex < COMPILED_BYTES && SelfInstall.ownDexMetadata(context) != null
     }
 
     /** Once per process, off the main thread (it reads the APK): is Aerial uncompiled? */
@@ -192,7 +192,7 @@ object SelfCompile {
         offered = false
         Log.i(TAG, "self compile: reinstalling (${if (auto) "auto" else "asked"}), odex ${odexBytes(app)} bytes")
         DiagLog.i("self compile: reinstalling (${if (auto) "auto" else "asked"})")
-        if (Build.VERSION.SDK_INT >= 28) Thread({ Updates.reinstallSelf(app, auto) }, "self-compile-install").start()
+        if (Build.VERSION.SDK_INT >= 28) Thread({ SelfInstall.reinstallSelf(app, auto) }, "self-compile-install").start()
     }
 
     /** ConfigReceiver's system_compile: ask the package manager now, whether asked or not (for testing on a TV). */

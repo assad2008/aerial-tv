@@ -17,7 +17,6 @@ import app.orchard.tv.ui.components.UhdCanvas
 import app.orchard.tv.ui.components.allowHardwareBitmaps
 import app.orchard.tv.ui.components.frozenDisplay
 import app.orchard.tv.BuildConfig
-import app.orchard.tv.guard.GuardSetup
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.ui.home.fileFramesJam
@@ -291,7 +290,6 @@ object Wallpapers {
     fun chooseScreensaver(mode: ScreensaverMode) {
         chosenScreensaver = mode
         prefs.edit { putString("screensaver", mode.key) }
-        GuardSetup.screensaverModeChanged(app)
     }
 
     /** The concrete wallpaper the selection points at today. */

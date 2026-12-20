@@ -4,6 +4,7 @@ local.properties
 .idea/
 *.iml
 .kotlin/
+.opencode/
 
 # Machine- and household-specific: TV addresses, signing key. Hand over privately.
 local/

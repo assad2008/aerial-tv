@@ -974,13 +974,6 @@ class HomeGuardService : AccessibilityService() {
     /** The app Home was last pressed in; see frontAfterHome. */
     private var homeFrom: String? = null
 
-    /** The firmware putting its own screensaver back while Aerial's is chosen (GuardSetup). */
-    private val screensaverObserver by lazy {
-        object : ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean) = GuardSetup.screensaverSettingChanged(this@HomeGuardService)
-        }
-    }
-
     /** When this binding was connected; see adbObserver. */
     private var connectedAt = 0L
 
@@ -1207,7 +1200,6 @@ class HomeGuardService : AccessibilityService() {
         @Suppress("DEPRECATION")
         Receivers.register(this, homeKey, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_NOT_EXPORTED)
         contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ADB_ENABLED), false, adbObserver)
-        contentResolver.registerContentObserver(Settings.Secure.getUriFor("screensaver_components"), false, screensaverObserver)
         GuardSetup.ensureAdb(this)
         // Not only at boot: a guard switched on later was just as deaf, for good, until Aerial was
         // stopped or accessibility switched off and on (MiTV4-ANSM0, issue #381).
@@ -1631,7 +1623,6 @@ class HomeGuardService : AccessibilityService() {
         runCatching { getSystemService<InputManager>()?.unregisterInputDeviceListener(gamepadListener) }
         runCatching { contentResolver.unregisterContentObserver(adbObserver) }
         handler.removeCallbacks(adbCheck)
-        runCatching { contentResolver.unregisterContentObserver(screensaverObserver) }
         if (cecWatching) {
             runCatching { contentResolver.unregisterContentObserver(cecInputObserver) }
             runCatching { getSystemService<TvInputManager>()?.unregisterCallback(cecInputCallback) }
